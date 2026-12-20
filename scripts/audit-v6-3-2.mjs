@@ -30,7 +30,8 @@ const home = read("mobile/app/src/screens/Home.tsx"), all = read("mobile/app/src
 check("App home: two rows of app icons, then More (four rounded squares) for every page", home.includes("all.length > 8") && home.includes('label: "More"') && all.includes("LayoutGrid") && all.includes('placeholder="Find a page'));
 check("App icons: one picture per page; Settings is a gear, Profile a person", (icons.match(/<[A-Z][A-Za-z0-9]+ size=\{S\} \/>/g) || []).length >= 55 && !/Settings size=\{S\}/.test(icons) && icons.includes("Profile: <CircleUserRound"));
 const css = read("mobile/app/src/styles.css"), appTsx = read("mobile/app/src/App.tsx"), me = read("mobile/app/src/screens/Me.tsx");
-check("App: Glass Dock has light and dark; dark Icon Grid is IET blue, not black", css.includes(':root[data-look="glass"][data-theme="light"]{') && css.includes(':root[data-look="glass"][data-theme="dark"]{') && !css.includes("--bg:#0B0C0D") && appTsx.includes('const dark = theme === "dark" || (theme === "system" && mq.matches);') && !me.includes("always deep IET blue"));
+// 6.4.0 (BAS-1218, the owner's choice): one look, IET blue and gold; the Glass Dock is retired
+check("App: one look; dark is IET blue, not black (Glass Dock retired in 4.3.0)", !css.includes(':root[data-look="glass"]') && !css.includes("--bg:#0B0C0D") && appTsx.includes('const dark = theme === "dark" || (theme === "system" && mq.matches);') && !me.includes("always deep IET blue"));
 check("App: Sign out is a solid red bar with readable white text", css.includes(".btn.bsignout,:root[data-look] .btn.bsignout{background:#EF3F27;color:#FFFFFF") && (me.match(/bsignout/g) || []).length >= 2);
 
 const ps = read("mobile/make_app.ps1");

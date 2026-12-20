@@ -22,9 +22,9 @@ const grid = read("mobile/app/src/screens/Offices.tsx"), homeApp = read("mobile/
 check("App: offices and pages are app icons on the home screen", grid.includes("export function AppGrid") && grid.includes("export function officeIcons") && homeApp.includes("<AppGrid") && (homeApp.includes("officeIcons(") || homeApp.includes("pageApps(")) /* 4.2.2: pages come straight onto home, with More */);
 check("App: each office opens to a page of app icons", /function Office\b[\s\S]*<AppGrid/.test(grid));
 check("App: the tab is Settings; the profile photo opens Profile", appTsx.includes('b("me", "Settings", <Settings size={22} />)') && homeApp.includes('className="av-btn"') && homeApp.includes("<ProfileScreen />") && me.includes("export function ProfileScreen"));
-check("App: Settings has fingerprint, App PIN, look and Sign out; Profile has access, activity, notices, about and Sign out", me.includes("<Big>Settings</Big>") && /PIN/.test(me) && /[Ff]ingerprint/.test(me) && me.includes('"Icon Grid"') && me.includes('"Glass Dock"') && (me.match(/Sign out/g) || []).length >= 2 && /My access/.test(me) && /My activity/.test(me) && /About ReqGen/.test(me));
-check("App: Icon Grid is the default look and Glass Dock can be switched on", appTsx.includes('store.get<string>("rg:look", "grid")') || /rg:look",\s*"grid"/.test(appTsx));
-check("App: glass look uses the deep IET blue base", acss.includes("--bg:#0B3D55") || acss.includes("--bg: #0B3D55"));
+check("App: Settings has fingerprint, App PIN, light or dark (one look since 4.3.0) and Sign out; Profile has access, activity, notices, about and Sign out", me.includes("<Big>Settings</Big>") && /PIN/.test(me) && /[Ff]ingerprint/.test(me) && me.includes("Light or dark") && !me.includes('"Glass Dock"') && (me.match(/Sign out/g) || []).length >= 2 && /My access/.test(me) && /My activity/.test(me) && /About ReqGen/.test(me));
+check("App: the Icon Grid (IET blue and gold) is the only look; an old Glass choice is cleared", appTsx.includes('void store.set("rg:look", "grid")') && appTsx.includes('dataset.look = "sand"'));
+check("App: no glass look and no blur left (BAS-1218)", !acss.includes('[data-look="glass"]') && !/blur\(/.test(acss));
 check("App: count badges use the readable IET red", acss.includes("#B8301C"));
 check("App: motion stops when the phone asks for less motion", /prefers-reduced-motion/.test(acss));
 

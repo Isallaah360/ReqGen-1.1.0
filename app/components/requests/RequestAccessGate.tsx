@@ -6,6 +6,7 @@ import { ShieldAlert } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { getActiveRole } from "@/lib/activeRole";
 import { evaluateRequestAccess, type RequestAccessFacts, type RequestAccessReason } from "@/lib/requestAccess";
+import { tellViewerPaperDenied } from "@/lib/v4/paperReview";
 
 type GateState =
   | { phase: "checking" }
@@ -50,7 +51,7 @@ export default function RequestAccessGate({ requestId, children }: { requestId: 
         supabase.from("reqgen_direct_recipients").select("user_id").eq("request_id", requestId).eq("user_id", user.id).limit(1),
       ]);
       if (!alive) return;
-      if (requestRes.error || !requestRes.data) { setState({ phase: "denied", reason: "not-found" }); return; }
+      if (requestRes.error || !requestRes.data) { setState({ phase: "denied", reason: "not-found" }); tellViewerPaperDenied(requestId); return; }
 
       const decision = evaluateRequestAccess({
         request: requestRes.data as RequestAccessFacts,
@@ -60,6 +61,8 @@ export default function RequestAccessGate({ requestId, children }: { requestId: 
         directReceiver: !directRes.error && (directRes.data || []).length > 0,
       });
       setState(decision.allowed ? { phase: "allowed" } : { phase: "denied", reason: decision.reason });
+      // 6.4.0 (A3): inside the paper viewer, say plainly that this paper cannot be opened by this person
+      if (!decision.allowed) tellViewerPaperDenied(requestId);
     }
     queueMicrotask(() => { void check(); });
     const recheck = () => { void check(); };

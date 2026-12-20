@@ -4,8 +4,9 @@ import { checkSignIn, db, onSignedOut, session, signingOut, store } from "./lib/
 import { ensureDevice, forgetDevice } from "./lib/device";
 import { buzz, finger, lockDue, onResume, paintStatusBar, pin, touch } from "./lib/native";
 import { loadMe, type Me } from "./lib/data";
+import { screensReady } from "./lib/ota";
 import { waitingForMe } from "./lib/text";
-import { Stack, ToastHost, useBack, toast } from "./ui";
+import { Stack, ToastHost, useBack, useNav, toast } from "./ui";
 import ConfirmHost from "./screens/Confirm";
 import SignIn from "./screens/SignIn";
 import Unlock from "./screens/Unlock";
@@ -20,8 +21,8 @@ type Ctx = {
   me: Me; reloadMe: () => Promise<void>; pending: number; refreshPending: () => Promise<void>;
   tab: Tab; setTab: (t: Tab) => void; openNew: () => void; signOut: () => Promise<void>;
   theme: "system" | "light" | "dark"; setTheme: (t: "system" | "light" | "dark") => void;
-  /** 4.2.1: "grid" (Icon Grid, the default, light or dark) or "glass" (Glass Dock, deep IET blue). Older "sand"/"gold" become "grid". */
-  look: "grid" | "glass"; setLook: (l: "grid" | "glass") => void;
+  /** 4.3.0 (BAS-1218): one look, IET blue and gold (the Icon Grid). Only Light, Dark or Match phone is chosen. */
+  look: "grid"; setLook: (l: "grid") => void;
 };
 const AppCtx = createContext<Ctx | null>(null);
 export const useApp = () => useContext(AppCtx) as Ctx;
@@ -29,11 +30,10 @@ export const useApp = () => useContext(AppCtx) as Ctx;
 /** Light or dark: follows the phone unless the person chose one in Me. The status bar follows too. */
 function useTheme() {
   const [theme, setThemeState] = useState<"system" | "light" | "dark">("system");
-  const [look, setLookState] = useState<"grid" | "glass">("grid");
+  const look = "grid" as const;
   useEffect(() => { void store.get<"system" | "light" | "dark">("rg:theme", "system").then(setThemeState); }, []);
-  useEffect(() => { void store.get<string>("rg:look", "grid").then((l) => setLookState(l === "glass" ? "glass" : "grid")); }, []);
-  // Icon Grid uses the IET Blue colours (data-look "sand"); Glass Dock has its own (data-look "glass")
-  useEffect(() => { document.documentElement.dataset.look = look === "glass" ? "glass" : "sand"; document.documentElement.dataset.accent = look; }, [look]);
+  // 4.3.0: one look. The IET blue and gold colours live under data-look "sand"; an old "glass" choice is cleared.
+  useEffect(() => { document.documentElement.dataset.look = "sand"; document.documentElement.dataset.accent = "grid"; void store.set("rg:look", "grid"); }, []);
   useEffect(() => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const apply = () => {
@@ -47,7 +47,7 @@ function useTheme() {
   }, [theme, look]);
   return {
     theme, setTheme: (t: "system" | "light" | "dark") => { setThemeState(t); void store.set("rg:theme", t); },
-    look, setLook: (l: "grid" | "glass") => { setLookState(l); void store.set("rg:look", l); },
+    look, setLook: () => undefined,
   };
 }
 
@@ -59,6 +59,8 @@ export default function App() {
   const [bootError, setBootError] = useState("");
   const [outWhy, setOutWhy] = useState<"elsewhere" | "deactivated">("elsewhere");
   const { theme, setTheme, look, setLook } = useTheme();
+  // 4.3.0 (BAS-1218): once a real screen has drawn, tell the updater these screens work (else it rolls back in 15 s)
+  useEffect(() => { if (phase !== "boot") screensReady(); }, [phase]);
 
   const start = useCallback(async () => {
     setPhase("boot");
@@ -172,30 +174,35 @@ function Signed({ me, setMe, theme, setTheme, look, setLook, onSignOut }: { me: 
   };
   return (
     <AppCtx.Provider value={ctx}>
-      <Stack root={
+      <Stack rootLabel={TAB_LABEL[tab]} root={
         <>
           {tab === "home" ? <Home /> : tab === "requests" ? <Requests /> : tab === "approvals" ? <Approvals /> : <MeScreen />}
-          <TabBar tab={tab} setTab={setTab} pending={pending} onNew={() => setNewOpen(true)} />
           <NewTypeSheet open={newOpen} onClose={() => setNewOpen(false)} />
         </>
-      } />
+      } chrome={<TabBar tab={tab} setTab={setTab} pending={pending} onNew={() => setNewOpen(true)} />} />
       <ConfirmHost />
       <ToastHost />
     </AppCtx.Provider>
   );
 }
 
+const TAB_LABEL: Record<Tab, string> = { home: "Home", requests: "Requests", approvals: "Approvals", me: "Settings" };
+
+/** 4.3.0 (BAS-1218): the bottom tabs stay on every page; a tab closes the pages opened on top. */
 function TabBar({ tab, setTab, pending, onNew }: { tab: Tab; setTab: (t: Tab) => void; pending: number; onNew: () => void }) {
+  const { popAll, depth } = useNav();
+  useEffect(() => { document.documentElement.classList.add("tabs-on"); return () => document.documentElement.classList.remove("tabs-on"); }, []);
+  const go = (k: Tab) => { if (depth) popAll(); setTab(k); };
   const b = (k: Tab, label: string, icon: React.ReactNode, badge?: number) => (
-    <button type="button" aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)} aria-label={badge ? `${label}, ${badge} waiting` : label}>
+    <button type="button" aria-current={tab === k && !depth ? "page" : tab === k ? "true" : undefined} onClick={() => go(k)} aria-label={badge ? `${label}, ${badge} waiting` : label}>
       {icon}{label}{badge ? <span className="nd" aria-hidden="true">{badge > 99 ? "99+" : badge}</span> : null}
     </button>
   );
   return (
-    <nav className="tb" aria-label="Main">
+    <nav className={`tb${depth ? " flat" : ""}`} aria-label="Main">
       {b("home", "Home", <House size={22} />)}
       {b("requests", "Requests", <FileText size={22} />)}
-      <button type="button" onClick={onNew} aria-label="New request"><span className="fab"><Plus size={24} strokeWidth={2.4} /></span>New</button>
+      <button type="button" onClick={() => { if (depth) popAll(); onNew(); }} aria-label="New request"><span className="fab"><Plus size={24} strokeWidth={2.4} /></span>New</button>
       {b("approvals", "Approvals", <ShieldCheck size={22} />, pending)}
       {b("me", "Settings", <Settings size={22} />)}
     </nav>

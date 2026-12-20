@@ -540,6 +540,12 @@
 .v4-files .v4-ft { flex: 1; min-width: 0; }
 .v4-files .v4-ft strong { display: block; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .v4-files .v4-ft span { font-size: 12.5px; color: var(--v4-muted); }
+/* 6.4.0: on phones the file name keeps its line; View and the tick go to a row below */
+@media (max-width: 560px) {
+  .v4-files li { flex-wrap: wrap; }
+  .v4-files .v4-ft { flex: 1 1 calc(100% - 48px); }
+  .v4-files li > .v4-btn, .v4-files li > a.v4-btn { flex: 1 1 auto; }
+}
 .v4-locked { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 14px; border-radius: 12px; background: var(--v4-surface-2); border: 1px dashed var(--v4-line-strong); color: var(--v4-ink-2); font-weight: 600; }
 .v4-print-stage { background: var(--v4-surface-3); border-radius: var(--v4-r-lg); padding: 28px; overflow: auto; }
 .v4-a4 { width: 794px; min-height: 1123px; margin: 0 auto; background: #fff; box-shadow: 0 12px 30px rgba(16,32,64,.15); padding: 56px 64px; font-family: "Times New Roman", Georgia, serif; color: #111; font-size: 15px; line-height: 1.55; display: flex; flex-direction: column; }

@@ -15,6 +15,8 @@ import { useCelebrate } from "@/app/components/v4/Motion";
 import EmptyState from "@/app/components/kit/EmptyState";
 import { useListMotion } from "@/app/components/kit/useListMotion";
 import { toast } from "@/lib/toast";
+import PaperViewer from "@/app/components/v4/PaperViewer";
+import { usePaperViews } from "@/lib/v4/paperReview";
 
 type Ready = { id: string; request_no: string | null; title: string | null; amount: number | null; request_type: string | null; personal_category: string | null; requester_name: string | null; dept_name: string | null; subhead_code: string | null; subhead_name: string | null };
 type Saved = { payee_key: string; payee_name: string | null; account_name: string; account_number: string; bank_name: string };
@@ -37,6 +39,8 @@ function Generate() {
   const router = useRouter();
   const params = useSearchParams();
   const reissueOf = params.get("reissue");
+  // 6.4.0 (A4): "Create voucher" on a treated request opens this page with that request ticked.
+  const pickFirst = params.get("pick");
   const role = normalizeRole(me.role).replace(/\d+$/, "");
   const mayPrepare = ["account", "accounts", "accountofficer", "admin"].includes(role);
 
@@ -60,6 +64,7 @@ function Generate() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "red" | "green" | "amber"; text: string } | null>(null);
   useCelebrate(msg);
+  const [paper, setPaper] = useState<{ id: string; label: string } | null>(null);
 
   const load = useCallback(async () => {
     const [r, b, c, a] = await Promise.all([
@@ -77,6 +82,11 @@ function Generate() {
     if (names.length === 1) setCounter(names[0]);
     const checkers = (a.data || []) as Array<{ full_name: string }>;
     setAuditor(checkers.map((x) => x.full_name).join(", "));
+    if (pickFirst && !reissueOf) {
+      const hit = ready.find((x) => x.id === pickFirst);
+      if (hit) { setKind(isOfficial(hit) ? "official" : "personal"); setPicked([hit.id]); }
+      else setMsg({ tone: "amber", text: "That request is not waiting for a voucher any more. It may already be on one: look in the Voucher Centre." });
+    }
     if (reissueOf) {
       const [v, items] = await Promise.all([
         supabase.rpc("reqgen_pv_record", { p_voucher_id: reissueOf }),
@@ -94,7 +104,7 @@ function Generate() {
         if (old.narration) setNarration(old.narration);
       }
     }
-  }, [reissueOf]);
+  }, [reissueOf, pickFirst]);
   useEffect(() => { if (me.ready && mayPrepare) queueMicrotask(() => { void load(); }); }, [me.ready, mayPrepare, load]);
 
   const official = useMemo(() => (rows || []).filter(isOfficial), [rows]);
@@ -102,6 +112,9 @@ function Generate() {
   const list = kind === "official" ? official : personal;
   const chosen = useMemo(() => (rows || []).filter((r) => picked.includes(r.id)), [rows, picked]);
   const total = chosen.reduce((t, r) => t + Number(r.amount || 0), 0);
+  // 6.4.0 (A3): every request on the voucher is read in full before the voucher is made.
+  const papers = usePaperViews("request", picked, me.userId);
+  const unread = chosen.filter((r) => !papers.seen.has(r.id));
 
   // one payee per person: the Transfer Schedule groups their requests together
   const payees = useMemo(() => {
@@ -143,6 +156,7 @@ function Generate() {
     if (!chosen.length) { setMsg({ tone: "red", text: "Tick at least one request." }); return; }
     if (!section) { setMsg({ tone: "red", text: "Choose who you are preparing as." }); return; }
     if (!counter) { setMsg({ tone: "red", text: "Choose the Counter Signer." }); return; }
+    if (unread.length) { setMsg({ tone: "red", text: `Open and read the full request first: ${unread.map((r) => r.request_no || r.title).join(", ")}.` }); return; }
     const schedule = effMode === "Transfer" ? payees.map(([k, p]) => { const l = line(k, p.name); return { payee_name: p.name, account_name: l.account_name.trim().toUpperCase(), account_number: l.account_number.replace(/\D/g, ""), bank_name: l.bank_name.trim(), request_ids: p.ids }; }) : [];
     if (effMode === "Transfer") {
       const bad = payees.filter(([k, p]) => !lineOk(line(k, p.name))).map(([, p]) => p.name);
@@ -229,6 +243,28 @@ function Generate() {
       {chosen.length ? (
         <Card>
           <div className="v4-card-pad">
+            <h2 className="v4-h2" style={{ marginBottom: 6 }}>Read each request in full</h2>
+            <p className="v4-help" style={{ margin: "0 0 12px" }}>Open every request on this voucher and check the requester, each approving officer, the Director General, their signatures and comments.</p>
+            <ul className="v4-files">
+              {chosen.map((r) => {
+                const done = papers.seen.has(r.id);
+                return (
+                  <li key={r.id}>
+                    <span className="v4-fi">{done ? <Icon name="tick" /> : "REQ"}</span>
+                    <span className="v4-ft"><strong>{r.request_no || r.title}</strong><span>{String(r.requester_name || "").toUpperCase()}, {nairaExact(r.amount)}{done ? ", read by you" : ", not read yet"}</span></span>
+                    <button type="button" className={`v4-btn ${done ? "v4-btn-ghost" : "v4-btn-secondary"}`} style={{ minHeight: 40 }} onClick={() => setPaper({ id: r.id, label: `${r.request_no || "Request"}, full request` })}><Icon name="eye" size="sm" />{done ? "View again" : "View"}</button>
+                  </li>
+                );
+              })}
+            </ul>
+            {papers.ready && unread.length ? <Notice tone="amber">{unread.length === 1 ? "1 request is" : `${unread.length} requests are`} not read yet. Generate opens when every request on the voucher has been read.</Notice> : null}
+          </div>
+        </Card>
+      ) : null}
+
+      {chosen.length ? (
+        <Card>
+          <div className="v4-card-pad">
             <h2 className="v4-h2" style={{ marginBottom: 14 }}>2, Payment details</h2>
             <div className="v4-form-grid">
               <div className="v4-field v4-span-2">
@@ -308,11 +344,12 @@ function Generate() {
             {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
             <div className="v4-form-actions">
               <button type="button" className="v4-btn v4-btn-ghost" onClick={() => router.push("/payment-vouchers/centre")}>Cancel</button>
-              <button type="button" className="v4-btn v4-btn-primary" disabled={busy} onClick={() => void generate()}><Icon name="pen" />{busy ? "Generating…" : "Sign and generate PV"}</button>
+              <button type="button" className="v4-btn v4-btn-primary" disabled={busy || unread.length > 0} title={unread.length ? "Read every request first" : undefined} onClick={() => void generate()}><Icon name="pen" />{busy ? "Generating…" : "Sign and generate PV"}</button>
             </div>
           </div>
         </Card>
       ) : msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
+      <PaperViewer paper={paper ? { kind: "request", ...paper } : null} onClose={() => setPaper(null)} onViewed={(_k, rid) => papers.mark(rid)} viewerName={me.name || null} />
     </V4Page>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isReviewCopy, tellViewerPaperShown } from "@/lib/v4/paperReview";
 import { useRouter } from "next/navigation";
 import QRCode from "qrcode";
 import { supabase } from "@/lib/supabaseClient";
@@ -73,11 +74,13 @@ export default function DirectPrint({ id, people, senderId }: { id: string; peop
     if (!el || !html) return;
     const run = () => { fitA4ToScreen(el); fitDirect(el); };
     run();
+    // 6.4.0 (A3): inside the paper viewer, say the paper is shown.
+    if (isReviewCopy()) { document.documentElement.classList.add("rg-review"); window.setTimeout(() => tellViewerPaperShown("request", id), 700); }
     const imgs = Array.from(el.querySelectorAll("img"));
     imgs.forEach((im) => im.addEventListener("load", run, { once: true }));
     window.addEventListener("resize", run);
     return () => window.removeEventListener("resize", run);
-  }, [html]);
+  }, [html, id]);
 
   async function print() {
     setPrinting(true);

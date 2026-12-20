@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { ArrowLeftRight, Check, CornerUpLeft, FileText, Landmark, Plus, Scale, Settings, Undo2, Wallet, Lock, Unlock } from "lucide-react";
+import { useCallback, useState } from "react";
+import { ArrowLeftRight, Check, CornerUpLeft, Eye, FileText, Landmark, Plus, Scale, Settings, Undo2, Wallet, Lock, Unlock } from "lucide-react";
 import { db } from "../../lib/core";
 import { fmtAmount, parseAmount } from "../../lib/files";
 import { day, naira, when } from "../../lib/text";
@@ -9,7 +9,10 @@ import { isClosed, stageKey, waitingForMe } from "../../lib/text";
 import { useApp } from "../../App";
 import { Body, Cell, Chip, Chips, Empty, FormSheet, Head, Item, More, Note, SearchBox, Sheet, Skeleton, useMore, useNav } from "../../ui";
 import Detail from "../Detail";
-import { VoucherRecord } from "./Vouchers";
+import { GenerateVoucher, VoucherRecord } from "./Vouchers";
+import { printRequest, type Preview } from "../../lib/a4";
+import { usePaperViews } from "../../lib/paper";
+import { PaperScreen } from "../Viewer";
 import { Err, Facts, Stats, TONE, call, isAdminRole, isAuditorRole, isDgRole, isOfficerRole, parsed, useAction, useLoad } from "./kit";
 
 const payeeKey = (n: string | null | undefined) => String(n || "").toLowerCase().trim().replace(/[^a-z0-9]/g, "");
@@ -24,12 +27,13 @@ export function FinanceProcessing() {
   const [tab, setTab] = useState<"mine" | "all" | "done">("mine");
   const { data, error, reload } = useLoad(async () => {
     const c = await db();
-    const [l, d] = await Promise.all([
+    const [l, d, rv] = await Promise.all([
       c.from("requests").select("id,request_no,title,amount,status,current_stage,current_owner,assigned_account_officer_id,assigned_account_officer_user_id,created_at,updated_at,request_type,personal_category,requester_name,dept_id,subhead_id").order("updated_at", { ascending: true }).limit(3000),
       c.from("departments").select("id,name"),
+      c.rpc("get_requests_ready_for_payment_voucher"),
     ]);
     if (l.error) throw new Error(l.error.message);
-    return { rows: (l.data || []) as Row[], depts: Object.fromEntries(((d.data || []) as Array<{ id: string; name: string }>).map((x) => [x.id, x.name])) };
+    return { ready: new Set(rv.error ? [] : ((rv.data || []) as Array<{ id: string }>).map((x) => x.id)), rows: (l.data || []) as Row[], depts: Object.fromEntries(((d.data || []) as Array<{ id: string; name: string }>).map((x) => [x.id, x.name])) };
   }, []);
   const atAccount = (data?.rows || []).filter((r) => stageKey(r.current_stage) === "ACCOUNT" && !isClosed(r));
   const mine = atAccount.filter((r) => waitingForMe(r, me.id));
@@ -45,9 +49,11 @@ export function FinanceProcessing() {
         <Err text={error} />
         {!data ? <Skeleton rows={4} /> : !list.length ? <Empty icon={<Wallet size={28} />} title="Nothing here" text={tab === "mine" ? "Requests approved by the DG and routed to you appear here." : "No requests."} /> : shown.map((r) => (
           <Item key={r.id} title={`${r.request_no || "Request"} · ${naira(r.amount)}`} sub={`${r.title || ""}${r.requester_name ? `, ${r.requester_name}` : ""}`}
-            chip={tab === "done" ? <Chip tone="ok">Paid</Chip> : waitingForMe(r, me.id) ? <Chip tone="wa">Treat</Chip> : <Chip tone="mu">At Account</Chip>}
+            chip={tab === "done" ? (data.ready.has(r.id) ? <Chip tone="wa">Needs voucher</Chip> : <Chip tone="ok">Paid</Chip>) : waitingForMe(r, me.id) ? <Chip tone="wa">Treat</Chip> : <Chip tone="mu">At Account</Chip>}
             facts={[["Department", data.depts[r.dept_id || ""] || "-"], ["Kind", `${r.request_type || ""}${r.personal_category ? `, ${r.personal_category}` : ""}`], ["Since", day(r.updated_at || r.created_at)]]}
-            onClick={() => push(tab !== "done" && waitingForMe(r, me.id) ? <TreatRequest id={r.id} onDone={reload} /> : <Detail id={r.id} meId={me.id} onChanged={reload} />)} />
+            onClick={() => push(tab !== "done" && waitingForMe(r, me.id) ? <TreatRequest id={r.id} onDone={reload} /> : <Detail id={r.id} meId={me.id} onChanged={reload} />)}>
+            {tab === "done" && data.ready.has(r.id) ? <button type="button" className="btn bp sm" onClick={(e) => { e.stopPropagation(); push(<GenerateVoucher preselect={r.id} />); }}><Plus size={16} />Create voucher</button> : null}
+          </Item>
         ))}
         <More more={more} left={left} />
       </Body>
@@ -89,6 +95,9 @@ export function TreatRequest({ id, onDone }: { id: string; onDone?: () => void }
   const [narration, setNarration] = useState("");
   const [back, setBack] = useState(false);
   const { busy, err, setErr, run } = useAction();
+  // 4.3.0 (A3): the full request is read before the fund is released.
+  const papers = usePaperViews("request", [id], me.id);
+  const buildPaper = useCallback((p: Preview) => printRequest(id, p), [id]);
   if (error && !data) return <><Head title="Treat request" /><Body><Note tone="er">{error}</Note></Body></>;
   if (!data) return <><Head title="Treat request" /><Body><Skeleton rows={4} /></Body></>;
   const { req } = data;
@@ -96,7 +105,7 @@ export function TreatRequest({ id, onDone }: { id: string; onDone?: () => void }
   const bankOk = b.name.trim().length > 1 && b.number.replace(/\D/g, "").length === 10 && b.bank.trim().length > 1;
 
   function treat() {
-    const why = !me.signature_url ? "Add your signature in Me › Signature and photo first." : data!.unchecked ? `Open the request and check ${data!.unchecked === 1 ? "the attachment" : `all ${data!.unchecked} attachments`} first.` : !section ? "Choose who you are preparing as." : mode === "Transfer" && !bankOk ? "Complete the bank details: account name, 10-digit account number and bank." : mode === "Cheque" && (!cheque.no.trim() || !cheque.bank) ? "Type the cheque number and choose the bank." : !counter ? "Choose the Counter Signer." : narration.trim().length < 3 ? "Write the narration." : "";
+    const why = !me.signature_url ? "Add your signature in Me › Signature and photo first." : !papers.seen.has(id) ? "Open and read the full request first (View the full request)." : data!.unchecked ? `Open the request and check ${data!.unchecked === 1 ? "the attachment" : `all ${data!.unchecked} attachments`} first.` : !section ? "Choose who you are preparing as." : mode === "Transfer" && !bankOk ? "Complete the bank details: account name, 10-digit account number and bank." : mode === "Cheque" && (!cheque.no.trim() || !cheque.bank) ? "Type the cheque number and choose the bank." : !counter ? "Choose the Counter Signer." : narration.trim().length < 3 ? "Write the narration." : "";
     if (why) { setErr(why); return; }
     let made: string | null = null;
     void run("release the fund and prepare the voucher", async () => {
@@ -123,8 +132,12 @@ export function TreatRequest({ id, onDone }: { id: string; onDone?: () => void }
           <div className="row"><Chip tone="wa">At Account</Chip><span className="amt">{naira(req.amount)}</span></div>
           <p className="title">{req.title}</p>
           <Facts rows={[["From", req.requester_name || "-"], ["Department", data.dept || "-"], data.sub ? ["Subhead", subheadLabel(data.sub)] : null, data.sub ? ["Subhead left", naira(subheadLeft(data.sub))] : null]} />
-          <button type="button" className="btn bs sm" onClick={() => push(<Detail id={req.id} meId={me.id} onChanged={reload} />)}><FileText size={16} />Open the request and its files</button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" className={`btn ${papers.seen.has(id) ? "bs" : "bp"} sm`} onClick={() => push(<PaperScreen kind="request" id={id} label={`${req.request_no || "Request"}, full request`} build={buildPaper} onRead={papers.mark} />)}><Eye size={16} />{papers.seen.has(id) ? "Read again" : "View the full request"}</button>
+            <button type="button" className="btn bs sm" onClick={() => push(<Detail id={req.id} meId={me.id} onChanged={reload} />)}><FileText size={16} />Files</button>
+          </div>
         </div>
+        {papers.ready && !papers.seen.has(id) ? <Note tone="wa">Read the full request first: the requester, every approving officer and the Director General, with their signatures and comments.</Note> : null}
         {data.unchecked ? <Note tone="wa">Open the request and check {data.unchecked === 1 ? "the attachment" : `all ${data.unchecked} attachments`} before you release the fund.</Note> : null}
         <label><span className="lbl">Preparing as</span><select className="inp" value={section} onChange={(e) => setSection(e.target.value)}><option value="">Choose the section</option>{SECTIONS.map((s) => <option key={s} value={s}>Account Officer: {s}</option>)}</select></label>
         <div><span className="lbl">How it is paid</span><Chips label="Mode" value={mode} onChange={setMode} items={[{ k: "Transfer", label: "Transfer" }, { k: "Cheque", label: "Cheque" }, { k: "Cash", label: "Cash" }]} /></div>

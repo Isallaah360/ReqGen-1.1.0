@@ -1,7 +1,7 @@
 import { db } from "./core";
 
 export const MAX_MB = 10;
-export const ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt";
+export const ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.txt";
 function clean(name: string) {
   const parts = name.split(".");
   const ext = parts.length > 1 ? (parts.pop() || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 12) : "";

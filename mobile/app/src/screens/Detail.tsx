@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Bell, Check, CornerUpLeft, Eye, FileCheck, Forward, Laptop, Lock, MessageSquare, Printer, Paperclip, PenLine, Reply, Send, ShieldCheck, Stamp, X, Wallet, Undo2 } from "lucide-react";
 import { alert, askCode, db, fn, notice, plainError } from "../lib/core";
-import { saveAndOpen } from "../lib/files2";
 import { buzz } from "../lib/native";
 import { useOnline, type Req } from "../lib/data";
 import { accountOfficers, type Person } from "../lib/people";
@@ -13,12 +12,14 @@ import { AssignSubheadSheet, canSeeBudget } from "./BudgetAssign";
 import { TreatRequest } from "./office/Finance";
 import { printRequest } from "../lib/a4";
 import { PeopleList } from "./PickPerson";
+import { FileScreen, PaperScreen } from "./Viewer";
+import { usePaperViews } from "../lib/paper";
 
 type Full = Req & { details: string | null; subhead_id: string | null };
 type Hist = { id: string; action_type: string | null; comment: string | null; created_at: string | null; actor_name: string | null; actor_role_name: string | null; action_by: string | null };
 type Chain = { step_order: number; stage: string; owner_name: string | null; state: string; acted_by_name: string | null; acted_role: string | null; acted_at: string | null; comment: string | null; signed: boolean };
 type DP = { user_id: string; full_name: string | null; position_names: string | null; status: string; comment: string | null; read_at: string | null; acted_at: string | null; added_by_name: string | null };
-type Att = { id: string; file_name: string; file_path: string; file_size: number | null };
+type Att = { id: string; file_name: string; file_path: string; file_size: number | null; uploaded_by?: string | null };
 type Data = { r: Full; hist: Hist[]; chain: Chain[]; people: DP[]; atts: Att[]; checked: string[]; dept: string; sub: string };
 
 const TONE: Record<string, string> = { Waiting: "wa", Approved: "ok", Declined: "er", Replied: "in", Forwarded: "in" };
@@ -43,7 +44,7 @@ export default function Detail({ id, meId, onChanged }: { id: string; meId: stri
         s.from("request_history").select("id,action_type,comment,created_at,actor_name,actor_role_name,action_by").eq("request_id", id).order("created_at", { ascending: true }),
         s.rpc("reqgen_request_chain", { p_request_id: id }),
         s.rpc("reqgen_direct_people_of", { p_request_id: id }),
-        s.from("request_attachments").select("id,file_name,file_path,file_size").eq("request_id", id).order("created_at"),
+        s.from("request_attachments").select("id,file_name,file_path,file_size,uploaded_by").eq("request_id", id).order("created_at"),
         s.from("request_attachment_checks").select("attachment_id").eq("request_id", id).eq("checked_by", meId),
         full.dept_id ? s.from("departments").select("name").eq("id", full.dept_id).maybeSingle() : Promise.resolve({ data: null }),
         full.subhead_id ? s.from("subheads").select("code,name").eq("id", full.subhead_id).maybeSingle() : Promise.resolve({ data: null }),
@@ -62,6 +63,9 @@ export default function Detail({ id, meId, onChanged }: { id: string; meId: stri
   useEffect(() => { void load(); }, [load]);
 
   const after = useCallback(async () => { await load(); void refreshPending(); onChanged?.(); }, [load, refreshPending, onChanged]);
+  // 4.3.0 (A3): at the Account step the full paper is read before the fund is released.
+  const papers = usePaperViews("request", [id], meId);
+  const buildPaper = useCallback((p: Parameters<typeof printRequest>[1]) => printRequest(id, p), [id]);
 
   if (err && !d) return <><Head title="Request" /><Body><Note tone="er">{err}</Note><button type="button" className="btn bs" onClick={() => void load()}>Try again</button></Body></>;
   if (!d) return <><Head title="Request" /><Body><div className="card"><div className="sk" style={{ height: 22, width: "60%" }} /><div className="sk" style={{ height: 14, width: "90%" }} /><div className="sk" style={{ height: 14, width: "70%" }} /></div><Skeleton rows={3} /></Body></>;
@@ -114,6 +118,13 @@ export default function Detail({ id, meId, onChanged }: { id: string; meId: stri
         ) : null}
         {assignHere ? <Note tone="wa">This older request has no budget subhead. Choose it before you approve. Senders now choose it when they send.</Note> : null}
         {canAct && !laptopOnly && !me.signature_url ? <Note tone="er">Add your signature in Me › Signature and photo before you approve.</Note> : null}
+
+        {atAccount ? (
+          <div className="card">
+            <p className="p" style={{ margin: 0 }}><b>{papers.seen.has(r.id) ? "You have read the full request." : "Read the full request first."}</b> {papers.seen.has(r.id) ? "You may release the fund." : "It shows the requester, every approving officer and the Director General, with their signatures and comments."}</p>
+            <button type="button" className={`btn ${papers.seen.has(r.id) ? "bs" : "bp"} block`} style={{ marginTop: 10 }} onClick={() => push(<PaperScreen kind="request" id={r.id} label={`${r.request_no || "Request"}, full request`} build={buildPaper} onRead={papers.mark} />)}><Eye size={18} />{papers.seen.has(r.id) ? "View the full request again" : "View the full request"}</button>
+          </div>
+        ) : null}
 
         {d.atts.length ? (
           <section aria-labelledby="att-h">
@@ -213,6 +224,7 @@ export default function Detail({ id, meId, onChanged }: { id: string; meId: stri
             <>
               <button type="button" className="btn bs" onClick={() => setSheet("back")}><CornerUpLeft size={18} />Return</button>
               <button type="button" className="btn bp" disabled={!me.signature_url} onClick={() => {
+                if (!papers.seen.has(r.id)) { buzz.bad(); toast("Open and read the full request first.", "er"); return; }
                 if (unchecked.length) { buzz.bad(); toast(`Open and check ${unchecked.length === 1 ? "the attachment" : `all ${unchecked.length} attachments`} first.`, "er"); return; }
                 push(<TreatRequest id={r.id} onDone={() => void after()} />);
               }}><Wallet size={18} />Release the fund</button>
@@ -250,15 +262,9 @@ function AttRow({ a, req, checked, canCheck, onChecked }: { a: Att; req: Req; ch
   const { me } = useApp();
   const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
-  async function open() {
-    const { data, error } = await (await db()).storage.from("request-attachments").createSignedUrl(a.file_path, 600);
-    if (error || !data?.signedUrl) { toast("The file could not be opened.", "er"); return; }
-    try {
-      const res = await fetch(data.signedUrl);
-      if (!res.ok) throw new Error();
-      await saveAndOpen(a.file_name, new Uint8Array(await res.arrayBuffer()), res.headers.get("content-type") || undefined);
-    } catch { toast("The file could not be opened.", "er"); return; }
-    setOpened(true);
+  const { push } = useNav();
+  function open() {
+    push(<FileScreen file={{ bucket: "request-attachments", path: a.file_path, name: a.file_name, size: a.file_size, requestId: req.id, stage: req.current_stage, uploadedBy: a.uploaded_by || null }} onViewed={() => setOpened(true)} />);
   }
   async function check() {
     setBusy(true);
@@ -280,7 +286,7 @@ function AttRow({ a, req, checked, canCheck, onChecked }: { a: Att; req: Req; ch
         <b>{a.file_name}</b>
         <small>{checked ? "Checked by you" : a.file_size ? `${Math.max(1, Math.round(a.file_size / 1024))} KB` : "File"}</small>
         <span style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
-          <button type="button" className="btn bs sm" onClick={() => void open()} aria-label={`Open ${a.file_name}`}><Eye size={18} />Open</button>
+          <button type="button" className="btn bs sm" onClick={open} aria-label={`View ${a.file_name}`}><Eye size={18} />View</button>
           {canCheck && !checked ? <button type="button" className="btn bp sm" disabled={!opened || busy} onClick={() => void check()} aria-label={`Mark ${a.file_name} as checked`}><Check size={16} />Checked</button> : null}
         </span>
       </span>

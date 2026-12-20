@@ -4,7 +4,7 @@ import {
   FileText, Fingerprint, Grid3x3, HelpCircle, History, Info, KeyRound, Landmark, Laptop, LayoutDashboard, List,
   Lock, LogOut, Mail, Menu, Monitor, Moon, PenLine, PenTool, Phone, Plus, Printer, QrCode, RotateCcw, Route, Scale,
   Search, Send, Settings, ShieldCheck, Shuffle, SlidersVertical, Smartphone, Sun, Trash2, TrendingUp, Upload, UserRound,
-  Users, Wallet, XCircle, X, Loader2, Undo2, CircleCheckBig, type LucideIcon,
+  Users, Wallet, XCircle, X, Loader2, Undo2, CircleCheckBig, MessageCircle, type LucideIcon,
 } from "lucide-react";
 
 /**
@@ -22,7 +22,7 @@ const ICONS: Record<string, LucideIcon> = {
   pentool: PenTool, phone: Phone, plus: Plus, printer: Printer, qr: QrCode, returned: RotateCcw, route: Route,
   scale: Scale, search: Search, send: Send, settings: Settings, shield: ShieldCheck, shuffle: Shuffle,
   admin: SlidersVertical, smartphone: Smartphone, sun: Sun, trend: TrendingUp, upload: Upload, user: UserRound,
-  users: Users, wallet: Wallet, x: XCircle, cross: X, loader: Loader2, undo: Undo2, done: CircleCheckBig,
+  users: Users, wallet: Wallet, x: XCircle, cross: X, loader: Loader2, undo: Undo2, done: CircleCheckBig, message: MessageCircle,
 };
 
 export type IconName = keyof typeof ICONS;

@@ -376,7 +376,7 @@ function CorrectRequest({ id }: { id: string }) {
             <button type="button" className="v4-dropzone v4-dropzone-btn" style={{ marginTop: 10, padding: 16, flexDirection: "row", justifyContent: "center" }} onClick={() => fileInput.current?.click()}>
               <Icon name="upload" /><strong>Add another file</strong>
             </button>
-            <input ref={fileInput} type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt"
+            <input ref={fileInput} type="file" multiple hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.txt"
               onChange={(e) => { const l = Array.from(e.target.files || []); if (l.some((f) => f.size > 10 * 1048576)) setMsg({ tone: "red", text: "Each file must be 10 MB or smaller." }); else setNewFiles((a) => [...a, ...l]); e.target.value = ""; }} />
           </div>
 

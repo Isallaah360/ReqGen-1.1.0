@@ -24,19 +24,23 @@ export default function FinanceProcessingPage() {
   const [depts, setDepts] = useState<Record<string, string>>({});
   const [subs, setSubs] = useState<Record<string, string>>({});
   const [vouchersInSigning, setVouchersInSigning] = useState<number | null>(null);
+  // 6.4.0 (A4): treated requests that still need a voucher show "Create voucher".
+  const [needVoucher, setNeedVoucher] = useState<Set<string>>(() => new Set());
   const [tab, setTab] = useState<Tab>("mine");
   const [late, setLate] = useState(false);
   const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
-    const [list, d, s, pv] = await Promise.all([
+    const [list, d, s, pv, ready] = await Promise.all([
       supabase.from("requests")
         .select("id,request_no,title,amount,status,current_stage,current_owner,assigned_account_officer_id,assigned_account_officer_user_id,created_at,updated_at,request_type,personal_category,requester_name,dept_id,subhead_id")
         .order("updated_at", { ascending: true }).limit(3000),
       supabase.from("departments").select("id,name"),
       supabase.from("subheads").select("id,code,name"),
       supabase.from("payment_vouchers").select("id", { count: "exact", head: true }).in("status", ["Pending Check", "Pending Counter Signature", "Pending DG Authorisation", "Pending Cheque Signature", "Pending Authorization"]),
+      supabase.rpc("get_requests_ready_for_payment_voucher"),
     ]);
+    setNeedVoucher(new Set(ready.error ? [] : ((ready.data || []) as Array<{ id: string }>).map((x) => x.id)));
     setError(list.error ? list.error.message : null);
     setRows(list.error ? [] : ((list.data || []) as Row[]));
     setDepts(Object.fromEntries(((d.data || []) as Array<{ id: string; name: string }>).map((x) => [x.id, x.name])));
@@ -106,7 +110,9 @@ export default function FinanceProcessingPage() {
                       <td className="v4-age">{tab === "treated" ? shortDate(r.updated_at) : <Chip tone={days >= 3 ? "red" : days >= 1 ? "amber" : "green"}>{waitedFor(r.updated_at || r.created_at)}</Chip>}</td>
                       <td className="v4-r">
                         {tab === "treated"
-                          ? <Btn small a={{ href: `/requests/${r.id}`, label: "Open", kind: "secondary" }} />
+                          ? needVoucher.has(r.id)
+                            ? <span style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}><Btn small a={{ href: `/requests/${r.id}`, label: "Open", kind: "secondary" }} /><Btn small a={{ href: `/payment-vouchers/new?pick=${r.id}`, label: "Create voucher", kind: "primary" }} /></span>
+                            : <Btn small a={{ href: `/requests/${r.id}`, label: "Open", kind: "secondary" }} />
                           : mineRow ? <Btn small a={{ href: `/finance/request/${r.id}`, label: "Treat", kind: "primary" }} />
                           : <span className="v4-muted" style={{ fontSize: 13 }}>Assigned to another officer</span>}
                       </td>

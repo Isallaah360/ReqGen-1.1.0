@@ -4,6 +4,7 @@ import { preflight } from "./cors.ts";
 import { NextRequest, NextResponse } from "../next_shim.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.97.0";
 import { accountProblem } from "./staffAuth.ts";
+import { whatsappFirst } from "./whatsapp.ts";
 import {
   normalizeEmail,
   normalizeNigerianPhone,
@@ -60,7 +61,7 @@ function emailEnabled() {
 function appUrl() {
   return (
     process.env.NEXT_PUBLIC_APP_URL ||
-    "https://req-gen-1-1-0.vercel.app"
+    "https://ietreqgen.barderians.com.ng"
   );
 }
 
@@ -431,9 +432,22 @@ export async function POST(req: NextRequest) {
   }
 
   /*
+   * 6.4.0: WHATSAPP FIRST. When Meta accepts it, the SMS copy is left out; the e-mail still goes.
+   */
+  const wa = await whatsappFirst({
+    admin: adminClient,
+    intent: event === "submission_success" ? "request_submitted" : "approval_required",
+    phone: recipient.phone,
+    params: [recipientName, requestNo, stage],
+    userId: recipient.id,
+    requestId: requestData.id,
+    sentBy: user.id,
+  });
+
+  /*
    * SMS NOTIFICATION
    */
-  if (smsEnabled() && phone) {
+  if (smsEnabled() && phone && !wa.skipSms) {
     try {
       smsResult = await sendSendchampSms({
         to: phone,
@@ -488,7 +502,7 @@ export async function POST(req: NextRequest) {
         sentBy: user.id,
       });
     }
-  } else if (smsEnabled() && !phone) {
+  } else if (smsEnabled() && !phone && !wa.sent) {
     smsError =
       "Recipient phone number is missing or invalid.";
 
@@ -513,7 +527,7 @@ export async function POST(req: NextRequest) {
   /*
    * DELIVERY RESULT
    */
-  if (!emailSent && !smsSent) {
+  if (!emailSent && !smsSent && !wa.sent) {
     return jsonError(
       emailError ||
       smsError ||
@@ -528,14 +542,10 @@ export async function POST(req: NextRequest) {
     recipient: recipientName,
     emailSent,
     smsSent,
+    whatsappSent: wa.sent,
     emailError,
     smsError,
-    message:
-      emailSent && smsSent
-        ? "Email and SMS notifications sent."
-        : emailSent
-          ? "Email notification sent."
-          : "SMS notification sent.",
+    message: [wa.sent ? "WhatsApp" : "", emailSent ? "Email" : "", smsSent ? "SMS" : ""].filter(Boolean).join(", ") + " notification sent.",
   });
 }
 // v4.7.1: the app (https://localhost) uses the same notices as the website

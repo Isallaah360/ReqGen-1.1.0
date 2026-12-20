@@ -55,7 +55,7 @@ const CATEGORIES: Array<{ key: PersonalCategory; title: string; text: string; ic
 ];
 const MAX_FILES = 50;
 const MAX_MB = 10;
-const ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg,.webp,.txt";
+const ACCEPT = ".pdf,.doc,.docx,.xls,.xlsx,.pptx,.png,.jpg,.jpeg,.webp,.txt";
 
 // v4.6.9: SMS and email are switched on and off on the server (SENDCHAMP_SMS_ENABLED, SENDCHAMP_EMAIL_ENABLED);
 // the screen only stops when this optional switch is set to "false".

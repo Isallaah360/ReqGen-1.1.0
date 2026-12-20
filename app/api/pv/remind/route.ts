@@ -2,6 +2,7 @@ import { accountProblem } from "@/lib/server/staffAuth";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { normalizeEmail, normalizeNigerianPhone, sendSendchampEmail, sendSendchampSms } from "@/lib/sendchamp";
+import { whatsappFirst } from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 
@@ -139,7 +140,7 @@ export async function POST(req: NextRequest) {
   }
   if (!recipients.length) return fail("Nobody currently holds this signing step. Ask the Administrator to check the roles.");
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://req-gen-1-1-0.vercel.app";
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://ietreqgen.barderians.com.ng";
   const link = `/approvals/vouchers/${voucher.id}`;
   const amount = `N${Math.round(Number(voucher.total_amount ?? voucher.amount ?? 0)).toLocaleString("en-NG")}`;
   const pvNo = voucher.voucher_no || "Payment voucher";
@@ -148,7 +149,7 @@ export async function POST(req: NextRequest) {
 
   const results: Array<{ name: string; inApp: boolean; sms: string; email: string }> = [];
   for (const person of recipients) {
-    const entry = { name: person.full_name || "Officer", inApp: false, sms: "skipped", email: "skipped" };
+    const entry = { name: person.full_name || "Officer", inApp: false, whatsapp: "skipped", sms: "skipped", email: "skipped" };
 
     const { error: notifyError } = await admin.from("notifications").insert({
       user_id: person.id,
@@ -159,7 +160,10 @@ export async function POST(req: NextRequest) {
     entry.inApp = !notifyError;
 
     const phone = normalizeNigerianPhone(person.phone);
-    if (flag("SENDCHAMP_SMS_ENABLED") && phone) {
+    // 6.4.0: WhatsApp first (no amount and no payee on WhatsApp); when Meta accepts it, the SMS is left out
+    const wa = await whatsappFirst({ admin, intent: "voucher_reminder", phone: person.phone, params: [person.full_name || "Officer", pvNo, stepLabel], userId: person.id, requestId: voucher.request_id || null, sentBy: auth.user.id });
+    entry.whatsapp = wa.sent ? "sent" : wa.error ? `failed: ${wa.error}` : "skipped";
+    if (flag("SENDCHAMP_SMS_ENABLED") && phone && !wa.skipSms) {
       try {
         await sendSendchampSms({ to: phone, message: smsText });
         entry.sms = "sent";

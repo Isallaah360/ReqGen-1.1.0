@@ -4,3 +4,5 @@ out/
 *.jks
 tools/
 *.aab
+google-services.json*
+ReqGen-screens-*.zip

@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
-import { Bell, Check, CornerUpLeft, FileText, Paperclip, PenLine, Printer, Send, Stamp, Wallet, X, Plus, UserCheck } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Bell, Check, CornerUpLeft, Eye, FileText, Paperclip, PenLine, Printer, Send, Stamp, Wallet, X, Plus, UserCheck } from "lucide-react";
 import { db, office, plainError } from "../../lib/core";
-import { saveAndOpen } from "../../lib/files2";
 import { fmtAmount, kb, parseAmount } from "../../lib/files";
 import { day, naira, when } from "../../lib/text";
 import { SECTIONS, isManual, pvAmount, pvChip, pvMode, pvNowWith, pvStage, pvSteps, type ScheduleLine, type Voucher } from "../../lib/vouchers";
 import { ACCOUNT_COLUMNS, NIGERIAN_BANKS, SUBHEAD_COLUMNS, accountAvailable, accountName, subheadLabel, subheadLeft, type Account, type Subhead } from "../../lib/finance";
-import { printVoucher } from "../../lib/a4";
+import { printRequest, printVoucher, type Preview } from "../../lib/a4";
+import { usePaperViews } from "../../lib/paper";
+import { FileScreen, PaperScreen } from "../Viewer";
 import { useApp } from "../../App";
 import { AttachButtons, Body, Cell, Chip, Chips, Empty, Head, Item, More, Note, SearchBox, Sheet, Skeleton, toast, useMore, useNav } from "../../ui";
 import { Err, Facts, TONE, call, isAdminRole, isAuditorRole, isDgRole, isOfficerRole, one, parsed, rows, todayIso, useAction, useLoad } from "./kit";
@@ -128,6 +129,9 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   const { data, error, reload } = useLoad(() => loadRecord(id), [id]);
   const [sheet, setSheet] = useState<null | "sign" | "back" | "resend" | "pay" | "cancel" | "counter" | "section">(null);
   const after = async () => { setSheet(null); await reload(); onChanged?.(); };
+  // 4.3.0 (A3): the full voucher is read before Check, Counter-sign, Authorise or Pay.
+  const papers = usePaperViews("voucher", [id], me.id);
+  const buildPaper = useCallback(async (p: Preview) => { const r = await loadRecord(id); await printVoucher(r.v, r.items, r.schedule, p); }, [id]);
   if (error && !data) return <><Head title="Voucher" /><Body><Note tone="er">{error}</Note></Body></>;
   if (!data) return <><Head title="Voucher" /><Body><Skeleton rows={5} /></Body></>;
   const { v, items, hist, schedule, counters, files } = data;
@@ -149,6 +153,10 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : String(v.payee_name || v.cash_payee_name || "-").toUpperCase();
   const steps = pvSteps(v);
   const bar = !!signKind || myPay || myResend;
+  const needsPaper = !!signKind || myPay;
+  const paperRead = papers.seen.has(v.id);
+  const openPaper = () => push(<PaperScreen kind="voucher" id={v.id} label={`${v.voucher_no || "Voucher"}, full voucher`} build={buildPaper} onRead={papers.mark} />);
+  const mustRead = () => { toast("Open and read the full voucher first.", "er"); openPaper(); };
   return (
     <>
       <Head title={v.voucher_no || "Voucher"} />
@@ -162,6 +170,12 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
         {v.returned_reason && stage === "returned" ? <Note tone="wa">Sent back by {v.returned_by_name || "the signer"}: “{v.returned_reason}”</Note> : null}
         {v.cancel_reason && stage === "cancelled" ? <Note tone="er">Cancelled: “{v.cancel_reason}”</Note> : null}
         {signKind && !me.signature_url ? <Note tone="er">Add your signature in Me › Signature and photo before you sign.</Note> : null}
+        {needsPaper ? (
+          <div className="card">
+            <p className="p" style={{ margin: 0 }}><b>{paperRead ? "You have read the full voucher." : "Read the full voucher first."}</b> {paperRead ? "Your action is open." : "It shows every request, amount, payee and signature on it."}</p>
+            <button type="button" className={`btn ${paperRead ? "bs" : "bp"} block`} style={{ marginTop: 10 }} onClick={openPaper}><Eye size={18} />{paperRead ? "View the full voucher again" : "View the full voucher"}</button>
+          </div>
+        ) : null}
 
         <div className="sect"><b>Signing</b></div>
         <div className="card">
@@ -182,11 +196,7 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
           <div className="grp">{items.map((i) => <Cell key={i.id} icon={<FileText size={18} />} title={i.request_no || "Request"} sub={`${i.title || ""}${i.requester_name ? `, ${i.requester_name}` : ""}`} wrap right={<b style={{ whiteSpace: "nowrap" }}>{naira(i.amount)}</b>} />)}</div></>) : null}
 
         {files.length ? (<><div className="sect"><b>Supporting files</b></div>
-          <div className="grp">{files.map((f) => <Cell key={f.id} icon={<Paperclip size={18} />} title={f.file_name} sub={`${f.uploaded_by_label || ""} ${day(f.created_at)}`} onClick={async () => {
-            const { data: s } = await (await db()).storage.from("voucher-attachments").createSignedUrl(f.file_path, 300);
-            if (!s?.signedUrl) { toast("The file could not be opened.", "er"); return; }
-            try { const r = await fetch(s.signedUrl); await saveAndOpen(f.file_name, new Uint8Array(await r.arrayBuffer()), r.headers.get("content-type") || undefined); } catch { toast("The file could not be opened.", "er"); }
-          }} />)}</div></>) : null}
+          <div className="grp">{files.map((f) => <Cell key={f.id} icon={<Paperclip size={18} />} title={f.file_name} sub={`${f.uploaded_by_label || ""} ${day(f.created_at)}`} onClick={() => push(<FileScreen file={{ bucket: "voucher-attachments", path: f.file_path, name: f.file_name }} />)} />)}</div></>) : null}
 
         <div className="sect"><b>More</b></div>
         <div className="grp">
@@ -206,8 +216,8 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
       </Body>
       {bar ? (
         <div className="bar">
-          {signKind ? <button type="button" className="btn bp" disabled={!me.signature_url} onClick={() => setSheet("sign")}>{signKind === "dg" ? <Stamp size={18} /> : <Check size={18} />}{signKind === "check" ? "Check and sign" : signKind === "counter" ? "Counter-sign" : "Sign, stamp and authorise"}</button> : null}
-          {myPay ? <button type="button" className="btn bp" onClick={() => setSheet("pay")}><Wallet size={18} />Mark as paid</button> : null}
+          {signKind ? <button type="button" className="btn bp" disabled={!me.signature_url} onClick={() => (paperRead ? setSheet("sign") : mustRead())}>{signKind === "dg" ? <Stamp size={18} /> : <Check size={18} />}{signKind === "check" ? "Check and sign" : signKind === "counter" ? "Counter-sign" : "Sign, stamp and authorise"}</button> : null}
+          {myPay ? <button type="button" className="btn bp" onClick={() => (paperRead ? setSheet("pay") : mustRead())}><Wallet size={18} />Mark as paid</button> : null}
           {myResend ? <button type="button" className="btn bp" onClick={() => setSheet("resend")}><Send size={18} />Send again</button> : null}
         </div>
       ) : null}
@@ -339,6 +349,7 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
   const [cheque, setCheque] = useState({ no: "", date: todayIso(), bank: "" });
   const [narration, setNarration] = useState("");
   const { busy, err, setErr, run } = useAction();
+  const { push } = useNav();
 
   const pick = picked ?? (data ? (data.reissue?.items.filter((x) => data.ready.some((r) => r.id === x)) || (preselect && data.ready.some((r) => r.id === preselect) ? [preselect] : [])) : []);
   const ready = data?.ready || [];
@@ -346,6 +357,9 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
   const list = kind === "official" ? official : personal;
   const chosen = ready.filter((r) => pick.includes(r.id));
   const total = chosen.reduce((t, r) => t + Number(r.amount || 0), 0);
+  // 4.3.0 (A3): every request on the voucher is read in full first.
+  const papers = usePaperViews("request", pick, me.id);
+  const unread = chosen.filter((r) => !papers.seen.has(r.id));
   const payees = useMemo(() => {
     const m = new Map<string, { name: string; ids: string[]; amount: number }>();
     chosen.forEach((r) => { const k = payeeKey(r.requester_name) || r.id; const p = m.get(k) || { name: String(r.requester_name || "Payee").toUpperCase(), ids: [], amount: 0 }; p.ids.push(r.id); p.amount += Number(r.amount || 0); m.set(k, p); });
@@ -370,6 +384,7 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
     if (!chosen.length) { setErr("Tick at least one request."); return; }
     if (!sec) { setErr("Choose who you are preparing as."); return; }
     if (!ctr) { setErr("Choose the Counter Signer."); return; }
+    if (unread.length) { setErr(`Open and read the full request first: ${unread.map((r) => r.request_no).join(", ")}.`); return; }
     if (effMode === "Transfer") { const bad = payees.filter(([k, p]) => !lineOk(line(k, p.name))).map(([, p]) => p.name); if (bad.length) { setErr(`Complete the bank details (account name, 10-digit number, bank) for: ${bad.join(", ")}.`); return; } }
     if (effMode === "Cheque" && (!cheque.no.trim() || !cheque.bank)) { setErr("Type the cheque number and choose the bank."); return; }
     const schedule = effMode === "Transfer" ? payees.map(([k, p]) => { const l = line(k, p.name); return { payee_name: p.name, account_name: l.account_name.trim().toUpperCase(), account_number: l.account_number.replace(/\D/g, ""), bank_name: l.bank_name.trim(), request_ids: p.ids }; }) : [];
@@ -405,6 +420,13 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
         {chosen.length ? (
           <>
             <div className="card"><div className="row"><b>{chosen.length} request{chosen.length === 1 ? "" : "s"}, {payees.length} payee{payees.length === 1 ? "" : "s"}</b><span className="amt">{naira(total)}</span></div></div>
+            <div className="sect"><b>Read each request in full</b>{unread.length ? <Chip tone="wa">{unread.length} to read</Chip> : <Chip tone="ok">All read</Chip>}</div>
+            <div className="grp">
+              {chosen.map((r) => { const done = papers.seen.has(r.id); return (
+                <Cell key={r.id} icon={done ? <Check size={18} /> : <Eye size={18} />} iconTone={done ? "ok" : "wa"} title={r.request_no || "Request"} sub={done ? "Read by you" : "Not read yet: tap to read"}
+                  onClick={() => push(<PaperScreen kind="request" id={r.id} label={`${r.request_no || "Request"}, full request`} build={(p: Preview) => printRequest(r.id, p)} onRead={papers.mark} />)} />
+              ); })}
+            </div>
             <label><span className="lbl">Preparing as</span><select className="inp" value={sec} onChange={(e) => setSection(e.target.value)}><option value="">Choose the section</option>{SECTIONS.map((s) => <option key={s} value={s}>Account Officer: {s}</option>)}</select></label>
             <div><span className="lbl">How it is paid</span><Chips label="Mode" value={effMode} onChange={(m) => !many && setMode(m)} items={many ? [{ k: "Transfer", label: "Transfer (several payees)" }] : [{ k: "Transfer", label: "Transfer" }, { k: "Cheque", label: "Cheque" }, { k: "Cash", label: "Cash" }]} /></div>
             {effMode === "Transfer" ? payees.map(([k, p]) => { const l = line(k, p.name); const set = (patch: Partial<Line>) => setLines((all) => ({ ...all, [k]: { ...l, ...patch } })); return (

@@ -62,8 +62,10 @@ export default function RequestInsight({ requestId }: { requestId: string }) {
     let alive = true;
     void supabase.rpc("reqgen_request_insight", { p_request_id: requestId }).then(({ data: d, error }) => {
       if (!alive) return;
-      if (error || !d) { setState("hidden"); return; } // not installed yet, or not on this route
-      setData(d as Insight);
+      if (error || !d || typeof d !== "object") { setState("hidden"); return; } // not installed yet, or not on this route
+      // 6.4.0: a missing list is read as empty, so an older database answer never breaks the page
+      const x = d as Partial<Insight>;
+      setData({ ...(x as Insight), similar: x.similar || [], subhead_recent: x.subhead_recent || [], follow_up: x.follow_up || [], route: x.route || [] });
       setNow(Date.now());
       setState("ready");
     });

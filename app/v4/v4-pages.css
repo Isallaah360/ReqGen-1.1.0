@@ -61,6 +61,9 @@ html[data-theme="dark"] .v4-root .v4-stamp-preview .v4-demo img:not(.v4-iet-stam
 .v4-modal-layer .v4-backdrop { z-index: 350; }
 .v4-modal-layer .v4-dialog.v4-modal { z-index: 360; display: flex; flex-direction: column; max-height: min(92vh, 860px); padding: 0; overflow: hidden; width: min(94vw, 520px); }
 .v4-modal-layer .v4-dialog.v4-modal.v4-wide { width: min(94vw, 720px); }
+/* 6.4.0: the attachment viewer takes nearly the whole screen */
+.v4-modal-layer .v4-dialog.v4-modal.v4-full { width: min(96vw, 1100px); height: min(94dvh, 1100px); max-height: 94dvh; }
+.v4-modal-layer .v4-dialog.v4-modal.v4-full .v4-modal-body { flex: 1 1 auto; min-height: 0; padding: 12px; }
 .v4-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 12px; border-bottom: 1px solid var(--v4-line-2); }
 .v4-modal-head .v4-h2 { margin: 0; }
 .v4-modal-sub { margin: 4px 0 0 !important; font-size: 13.5px; color: var(--v4-ink-2); }

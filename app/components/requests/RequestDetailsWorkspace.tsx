@@ -23,6 +23,10 @@ import { confirmWithCode } from "@/lib/codeConfirm";
 import RequestInsight from "./RequestInsight";
 import DirectActions from "./DirectActions";
 import DirectMany, { useDirectPeople } from "./DirectMany";
+import FileViewer, { type ViewFile } from "@/app/components/v4/FileViewer";
+import { useDownloadPower } from "@/lib/v4/attachmentAccess";
+import PaperViewer from "@/app/components/v4/PaperViewer";
+import { usePaperViews } from "@/lib/v4/paperReview";
 
 
 type PersonalCategory =
@@ -263,11 +267,20 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
   const [assignableSubheads, setAssignableSubheads] = useState<AssignableSubhead[]>([]);
   const [selectedSubheadId, setSelectedSubheadId] = useState("");
   const [attachments, setAttachments] = useState<AttachmentRow[]>([]);
+  // 6.4.0 (A1): attachments open inside ReqGen; officers must view a file before ticking it.
+  const [viewing, setViewing] = useState<ViewFile | null>(null);
+  const [viewedIds, setViewedIds] = useState<Set<string>>(() => new Set());
   const [attachmentChecks, setAttachmentChecks] = useState<AttachmentCheckRow[]>([]);
 
   const [me, setMe] = useState<ProfileMini | null>(null);
   const [myRoles, setMyRoles] = useState<ProfileRole[]>([]);
   const [activeRoleKey, setActiveRoleKey] = useState<string>("");
+  const downloadPower = useDownloadPower(me?.id);
+  // 6.4.0 (A4): a treated request that is still waiting for a voucher offers "Create voucher" to Account.
+  const [readyForVoucher, setReadyForVoucher] = useState(false);
+  // 6.4.0 (A3): at the Account step the full paper is read before the fund is recorded as released.
+  const [paperOpen, setPaperOpen] = useState(false);
+  const papers = usePaperViews("request", params?.id ? [String(params.id)] : [], me?.id);
   const [comment, setComment] = useState("");
   // v4.6.12: the comment typed in the Approve or Reject dialog, read straight away by the save.
   const commentRef = useRef("");
@@ -325,6 +338,16 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
   }, [activeRoleKeys]);
 
   const stg = stageKey(req?.current_stage);
+
+  const holdsAccount = useMemo(() => [...activeRoleKeys].some((k) => ["account", "accounts", "accountofficer"].includes(k.replace(/\d+$/, ""))), [activeRoleKeys]);
+  useEffect(() => {
+    if (!req?.id || !holdsAccount || !/paid|complet/i.test(String(req.status || ""))) { queueMicrotask(() => setReadyForVoucher(false)); return; }
+    let live = true;
+    void supabase.rpc("get_requests_ready_for_payment_voucher").then(({ data, error }) => {
+      if (live) setReadyForVoucher(!error && ((data || []) as Array<{ id: string }>).some((x) => x.id === req.id));
+    });
+    return () => { live = false; };
+  }, [req?.id, req?.status, holdsAccount]);
 
   const isMyRequest = useMemo(() => {
     return !!req && !!me && req.created_by === me.id;
@@ -635,20 +658,8 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
 
     const rows = (attachmentRows || []) as AttachmentRow[];
 
-    const signedRows = await Promise.all(
-      rows.map(async (row) => {
-        const { data: signed } = await supabase.storage
-          .from("request-attachments")
-          .createSignedUrl(row.file_path, 60 * 10);
-
-        return {
-          ...row,
-          signed_url: signed?.signedUrl || null,
-        };
-      })
-    );
-
-    setAttachments(signedRows);
+    // 6.4.0: no open links are made any more. A file is fetched only when someone views it.
+    setAttachments(rows);
 
     const { data: checkRows, error: checkErr } = await supabase
       .from("request_attachment_checks")
@@ -1141,6 +1152,7 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
   async function askThenAct(action: "Approve" | "Reject") {
     if (!req) return;
     setMsg(null);
+    if (action === "Approve" && isAccountStage && !papers.seen.has(req.id)) { setMsg("✕ Open and read the full request first (View the full request)."); setPaperOpen(true); return; }
     const next = isDgStage ? "Then it goes to Account." : isAccountStage ? "" : isHRFiling ? "" : "It goes to the next officer on the route.";
     const text = await promptDialog(action === "Approve" ? {
       title: isDgStage ? "Approve, sign and stamp?" : isAccountStage ? (isPersonalFund ? "Record the payment?" : "Record that the fund is released?") : isHRFiling ? "Complete the HR review?" : "Approve this request?",
@@ -1576,6 +1588,12 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
       </section>
 
       {notice ? <Notice tone={notice.tone}>{notice.text}</Notice> : null}
+      {readyForVoucher ? (
+        <Notice tone="amber" title="This request is treated and waiting for its payment voucher.">
+          <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>Create the voucher now, alone or with other requests (up to 10).
+            <Link className="v4-btn v4-btn-primary" style={{ minHeight: 40 }} href={`/payment-vouchers/new?pick=${req.id}`}><Icon name="pen" />Create voucher</Link></span>
+        </Notice>
+      ) : null}
 
       {/* v4.7.0: every comment made on the request travels with it, so the next officer and the DG
           read what each officer said before they decide. Also printed as page 2 of the letter. */}
@@ -1621,6 +1639,12 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
       {canAct && !isDirect ? (
         <section className="v4-action-card v4-card-pad">
           <h2 className="v4-h2" style={{ marginBottom: 4 }}>{isAccountStage ? "Treat this request" : isHRFiling ? "HR review and filing" : "Your decision"}</h2>
+          {isAccountStage ? (
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", margin: "6px 0 12px" }}>
+              <button type="button" className={`v4-btn ${papers.seen.has(req.id) ? "v4-btn-secondary" : "v4-btn-primary"}`} onClick={() => setPaperOpen(true)}><Icon name="eye" />{papers.seen.has(req.id) ? "View the full request again" : "View the full request"}</button>
+              <span className="v4-help">{papers.seen.has(req.id) ? "Read by you. You may treat it." : "Read the full request (all names, signatures and comments) before you treat it."}</span>
+            </div>
+          ) : null}
           <p className="v4-help" style={{ margin: "0 0 14px" }}>
             {isDgStage
               ? <>Approving puts your signature <b>and the IET stamp</b> on the letter in one step{req.assigned_account_officer_name ? <>, then sends it to Account ({req.assigned_account_officer_name}) to release the fund</> : null}.</>
@@ -1782,9 +1806,9 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
                     <li key={a.id}>
                       <span className={`v4-fi${/\.(png|jpe?g|webp|xlsx?|csv)$/i.test(a.file_name) ? " v4-x" : ""}`}>{(a.file_name.split(".").pop() || "FILE").toUpperCase().slice(0, 4)}</span>
                       <span className="v4-ft"><strong>{a.file_name}</strong><span>{fileSizeLabel(a.file_size)}{attachmentCheckCount(a.id) ? `, checked by ${attachmentCheckCount(a.id)} officer${attachmentCheckCount(a.id) === 1 ? "" : "s"}` : ""}{mine ? ", checked by you" : ""}</span></span>
-                      {a.signed_url ? <a href={a.signed_url} target="_blank" rel="noreferrer">View</a> : <span className="v4-muted">Unavailable</span>}
+                      <button type="button" className="v4-btn v4-btn-ghost" style={{ minHeight: 40 }} onClick={() => setViewing({ bucket: "request-attachments", path: a.file_path, name: a.file_name, size: a.file_size, requestId: req.id, stage: req.current_stage, uploadedBy: a.uploaded_by })} aria-label={`View ${a.file_name}`}><Icon name="eye" size="sm" />View</button>
                       {canCheckAttachments && !mine && canAct ? (
-                        <button type="button" className="v4-btn v4-btn-secondary" style={{ minHeight: 36 }} onClick={() => void checkAttachmentPersonally(a)} disabled={checkingAttachmentId === a.id}>{checkingAttachmentId === a.id ? "Saving…" : "I have checked it"}</button>
+                        <button type="button" className="v4-btn v4-btn-secondary" style={{ minHeight: 40 }} onClick={() => void checkAttachmentPersonally(a)} disabled={checkingAttachmentId === a.id || !viewedIds.has(a.id)} title={viewedIds.has(a.id) ? undefined : "View the file first"}>{checkingAttachmentId === a.id ? "Saving…" : "I have checked it"}</button>
                       ) : mine ? <span className="v4-chip v4-chip-green">Checked</span> : null}
                     </li>
                   );
@@ -1792,6 +1816,16 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
               </ul>
             ) : <p className="v4-muted" style={{ margin: "6px 0 0" }}>No attachment.</p>}
           </section>
+          {me ? <PaperViewer paper={paperOpen ? { kind: "request", id: req.id, label: `${req.request_no || "Request"}, full request` } : null} onClose={() => setPaperOpen(false)} onViewed={(_k, rid) => papers.mark(rid)} viewerName={me.full_name || null} /> : null}
+          {me ? (
+            <FileViewer
+              file={viewing}
+              onClose={() => setViewing(null)}
+              onViewed={(f) => { const hit = attachments.find((x) => x.file_path === f.path); if (hit) setViewedIds((old) => new Set(old).add(hit.id)); }}
+              canDownload={downloadPower || (!!viewing?.uploadedBy && viewing.uploadedBy === me.id)}
+              viewer={{ id: me.id, name: me.full_name || "", role: primaryOrFirstRole(myRoles, me.role).role_name }}
+            />
+          ) : null}
           <section className="v4-card">
             <div className="v4-card-head"><h2 className="v4-h2">History</h2><span className="v4-help">Every action, with the position used.</span></div>
             {history.length ? (

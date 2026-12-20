@@ -23,16 +23,43 @@ export function paintStatusBar(dark: boolean) {
   void StatusBar.setBackgroundColor({ color: bg }).catch(() => null);
 }
 
-// ---- App PIN (6 numbers, kept only as a SHA-256 fingerprint) and the 15-minute lock ----------------
-async function sha(text: string) {
-  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`reqgen-pin:${text}`));
-  return Array.from(new Uint8Array(d)).map((b) => b.toString(16).padStart(2, "0")).join("");
+// ---- App PIN (6 numbers) and the 15-minute lock ------------------------------------------------------------
+// 4.3.0 (security): the PIN is kept only as a salted, slow fingerprint (PBKDF2-SHA-256, 210,000 rounds, a random
+// salt for this phone), so a copy of the phone's storage cannot be tried quickly. Five wrong PINs ask for the
+// password again (Unlock) or the code (Confirm). A PIN kept the old way is checked once and moved to the new way.
+const ROUNDS = 210000;
+const hex = (b: ArrayBuffer | Uint8Array) => Array.from(b instanceof Uint8Array ? b : new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join("");
+const unhex = (h: string) => new Uint8Array((h.match(/../g) || []).map((x) => parseInt(x, 16)));
+async function oldSha(text: string) {
+  return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`reqgen-pin:${text}`)));
+}
+async function slow(text: string, salt: Uint8Array, rounds = ROUNDS) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(`reqgen-pin:${text}`), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: salt as BufferSource, iterations: rounds }, key, 256));
+}
+async function seal(text: string) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$${ROUNDS}$${hex(salt)}$${await slow(text, salt)}`;
+}
+function same(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
 }
 export const pin = {
   async isSet() { return !!(await store.get<string | null>("rg:pin", null)); },
-  async set(p: string) { await store.set("rg:pin", await sha(p)); },
+  async set(p: string) { await store.set("rg:pin", await seal(p)); },
   async clear() { await store.del("rg:pin"); },
-  async matches(p: string) { return (await store.get<string | null>("rg:pin", null)) === (await sha(p)); },
+  async matches(p: string) {
+    const kept = await store.get<string | null>("rg:pin", null);
+    if (!kept) return false;
+    const m = /^pbkdf2\$(\d+)\$([0-9a-f]+)\$([0-9a-f]{64})$/.exec(kept);
+    if (m) return same(await slow(p, unhex(m[2]), Number(m[1])), m[3]);
+    // a PIN kept by app 4.2.x or older: check it the old way, then keep it the new way
+    if (!same(await oldSha(p), kept)) return false;
+    await store.set("rg:pin", await seal(p));
+    return true;
+  },
 };
 const LOCK_AFTER = 15 * 60 * 1000;
 export async function touch() { await store.set("rg:active", Date.now()); }

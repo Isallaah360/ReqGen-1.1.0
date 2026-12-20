@@ -18,7 +18,8 @@ import { useEffect, type RefObject } from "react";
  * (sidebar, top bar, 90% laptop scale, dark theme) can never affect paper.
  */
 
-const MIN_SCALE = 0.72;
+// 6.4.0 (B6): a long voucher (ten requests, a long narration) may shrink further, so it always stays on ONE sheet
+const MIN_SCALE = 0.6;
 
 export function fitA4(page: HTMLElement | null) {
   if (!page) return;
@@ -139,7 +140,8 @@ export async function printA4Sheet(page: HTMLElement | null | Array<HTMLElement 
     html, body { margin: 0 !important; padding: 0 !important; background: #fff !important; zoom: 1 !important; }
     body::before, body::after { display: none !important; }
     .rg-a4-stage { padding: 0 !important; background: #fff !important; overflow: visible !important; }
-    .rg-a4-page { zoom: 1 !important; margin: 0 !important; box-shadow: none !important; border-radius: 0 !important; break-after: page; page-break-after: always; }
+    .rg-a4-stage { gap: 0 !important; display: block !important; }
+    .rg-a4-page { zoom: 1 !important; height: 296.5mm !important; margin: 0 !important; box-shadow: none !important; border-radius: 0 !important; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always; }
     .rg-a4-page:last-child { break-after: auto; page-break-after: auto; }
   </style>`;
 

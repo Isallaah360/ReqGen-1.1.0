@@ -1,5 +1,49 @@
 # ReqGen changelog
 
+## 6.4.0 (18 Dec 2026), with the app 4.3.0 (build 15)
+
+Attachments open inside ReqGen, the full paper is read before money moves, Create voucher, one-page voucher printing, and the Barderian App Standard (BAS-1218) for the app. Database step: `database/v6_4_0_upgrade.sql` (adds; drops nothing). The Edge Functions are deployed again (WhatsApp).
+
+### Attachments, view only (A1)
+- Pictures, PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx) and text files open inside ReqGen, on the website and in the app. Nothing opens in another tab or app.
+- Approving officers view only. Download shows only for the Super Admin, the Auditor, Account Officers and the person who uploaded the file. Each download is written to the request's history.
+- A faint line with the viewer's name and the time is drawn over the file. Bigger and smaller buttons on phones.
+- PowerPoint (.pptx) can now be attached. Old .doc, .xls and .ppt files show a note asking for the newer format.
+- "I have checked it" opens only after the file has been viewed.
+
+### Read the full paper first (A3)
+- Before Treat (website and app), the Account Officer opens the full request: requester, every approving officer and the DG, with signatures and comments.
+- Before generating a voucher from requests, each request on it is read in full. Before Check, Counter-sign, Authorise or Pay, the full voucher is read.
+- Each look is recorded (reqgen_paper_views), so it is remembered on the website and in the app.
+
+### Create voucher (A4)
+- A treated request still waiting for its voucher shows Create voucher (request page and Finance Processing, Treated), which opens Generate from Requests with it ticked.
+
+### Printing (B6)
+- The payment voucher prints on one A4 page, from the Print button and from the browser's own Print.
+
+### App 4.3.0 (build 15), Barderian App Standard BAS-1218
+- One look in IET blue and gold; only Light, Dark or Match phone is chosen. Glass Dock is retired. No blur anywhere.
+- The bottom tabs stay on every page, and each page shows where you are.
+- The phone's own font: sharper text and a smaller app.
+- Quick updates over the air: new screens arrive without a reinstall (reqgen_app_bundles), checked with SHA-256, and the phone goes back to its last good screens by itself if they do not start in 15 seconds.
+- R8 makes the APK smaller; MAKE_APP builds again without it if this computer's tools cannot.
+- The app PIN is kept as a salted, slow fingerprint (PBKDF2). Five wrong PINs still ask for the password or the code.
+
+### WhatsApp notices and codes (A6, 20 Dec 2026)
+- 16 Meta-approved templates on the Barderian Enterprises number (reqgen_code plus 15 notices). lib/whatsapp.ts reads the approved list from Meta every 10 minutes, so each template is sent with its own blanks and language.
+- Codes: the same ReqGen code by WhatsApp, SMS and e-mail; only its hash is stored. Notices: WhatsApp first; the SMS copy only when Meta does not accept it; e-mail always.
+- Works on the website (Vercel) and in the app (Edge Functions). 8-second limit; a WhatsApp problem never stops a notice.
+- Switches: WHATSAPP_ENABLED, WHATSAPP_REPLACES_SMS, WHATSAPP_CODE_SMS, WHATSAPP_TEMPLATE_NAMES. Log: reqgen_whatsapp_log (phone masked; no code, no words; Super Admin reads).
+- No amounts, payees or request titles on WhatsApp. The old test address is gone from the notices.
+- The code box shows "WhatsApp sent".
+
+### Phones
+- The attachment list keeps the file name on phones; View and "I have checked it" go to a row below.
+
+### Security and parts
+- Next.js 16.5.3 and jsPDF 4.2.1 (fixes for published security problems). No known problem is left in the website or app parts.
+
 ## 6.3.2 (26 Nov 2026), with the app 4.2.2 (build 14)
 
 Signatures, the Direct message paper, links, error reports with a picture, and the app home screen. Database step: `database/v6_3_2_error_reports.sql` (adds; drops nothing). No Edge Function change.

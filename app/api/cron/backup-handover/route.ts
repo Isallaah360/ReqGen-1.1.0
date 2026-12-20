@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { normalizeEmail, normalizeNigerianPhone, sendSendchampEmail, sendSendchampSms } from "@/lib/sendchamp";
+import { whatsappFirst, type WaIntent } from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 
@@ -71,13 +72,22 @@ export async function POST(req: NextRequest) {
       const t = handoverText(row.kind, r, holder, minutes, `${appUrl}/requests/${r.id}`);
       const phone = normalizeNigerianPhone(p.phone), mail = normalizeEmail(p.email);
       let sms = "skipped", email = "skipped";
-      if (flag("SENDCHAMP_SMS_ENABLED") && phone) { try { await sendSendchampSms({ to: phone, message: `IET REQGEN: ${t.body}` }); sms = "sent"; } catch (e) { sms = e instanceof Error ? `failed: ${e.message}` : "failed"; } }
+      // 6.4.0: WhatsApp first; when Meta accepts it, the SMS is left out
+      const nm = p.full_name || "Officer", no = r.request_no || "a request", step = r.current_stage || "its", mins = String(minutes);
+      const wa: { intent: WaIntent; params: string[] } =
+        row.kind === "to_backup" ? { intent: "backup_to_you", params: [nm, no, step, mins] }
+        : row.kind === "moved_away" ? { intent: "backup_moved_away", params: [nm, no, step, mins, holder] }
+        : row.kind === "back_to_first" ? { intent: "backup_back_to_you", params: [nm, no, step] }
+        : row.kind === "registry_back" ? { intent: "backup_still_waiting", params: [nm, no, step, holder] }
+        : { intent: "backup_missing", params: [nm, no, mins, step] };
+      const w = await whatsappFirst({ admin, intent: wa.intent, phone: p.phone, params: wa.params, userId: p.id, requestId: r.id });
+      if (flag("SENDCHAMP_SMS_ENABLED") && phone && !w.skipSms) { try { await sendSendchampSms({ to: phone, message: `IET REQGEN: ${t.body}` }); sms = "sent"; } catch (e) { sms = e instanceof Error ? `failed: ${e.message}` : "failed"; } }
       else if (!phone) sms = "no phone";
       if (flag("SENDCHAMP_EMAIL_ENABLED") && mail) {
         try { await sendSendchampEmail({ to: { email: mail, name: p.full_name }, subject: `IET REQGEN | ${t.subject}`, text: `ISLAMIC EDUCATION TRUST\nIET REQGEN\n\nAssalamu Alaikum ${p.full_name || ""},\n\n${t.body}\n\nThank you.\nIET REQGEN Notification` }); email = "sent"; }
         catch (e) { email = e instanceof Error ? `failed: ${e.message}` : "failed"; }
       } else if (!mail) email = "no email";
-      result = `sms ${sms}, email ${email}`;
+      result = `whatsapp ${w.sent ? "sent" : w.error || w.skipped || "skipped"}, sms ${sms}, email ${email}`;
       sent += 1;
     }
     await admin.from("reqgen_handover_outbox").update({ sent_at: new Date().toISOString(), result: result.slice(0, 300) }).eq("id", row.id);

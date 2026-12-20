@@ -9,7 +9,7 @@ import Icon from "./Icon";
  * the middle, Escape or the cross closes it, focus stays inside while open.
  * For simple yes/no questions use confirmDialog / promptDialog (lib/dialog).
  */
-export default function Modal({ open, title, sub, onClose, children, footer, wide, busy }: {
+export default function Modal({ open, title, sub, onClose, children, footer, wide, full, busy }: {
   open: boolean;
   title: string;
   sub?: ReactNode;
@@ -17,6 +17,8 @@ export default function Modal({ open, title, sub, onClose, children, footer, wid
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** 6.4.0: nearly the whole screen (the attachment viewer). */
+  full?: boolean;
   busy?: boolean;
 }) {
   const box = useRef<HTMLDivElement>(null);
@@ -64,7 +66,7 @@ export default function Modal({ open, title, sub, onClose, children, footer, wid
   return createPortal(
     <div className="v4-ui v4-modal-layer">
       <div className="v4-backdrop v4-show" onClick={() => { if (!busy) onClose(); }} />
-      <div ref={box} className={`v4-dialog v4-show v4-modal${wide ? " v4-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
+      <div ref={box} className={`v4-dialog v4-show v4-modal${wide ? " v4-wide" : ""}${full ? " v4-full" : ""}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}>
         <div className="v4-modal-head">
           <div>
             <h2 className="v4-h2">{title}</h2>

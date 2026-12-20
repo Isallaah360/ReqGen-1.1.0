@@ -12,6 +12,8 @@ rmSync(out, { recursive: true, force: true });
 // website file -> generated file
 const FILES = {
   "lib/sendchamp.ts": "sendchamp.ts",
+  // 6.4.0: WhatsApp notices and codes (Meta WhatsApp Cloud API)
+  "lib/whatsapp.ts": "whatsapp.ts",
   "lib/otpHash.ts": "otpHash.ts",
   "lib/server/staffAuth.ts": "staffAuth.ts",
   "lib/server/codeService.ts": "codeService.ts",

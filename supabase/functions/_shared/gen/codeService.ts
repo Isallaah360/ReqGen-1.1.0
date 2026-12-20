@@ -5,6 +5,7 @@ import { createClient, type SupabaseClient, type User } from "npm:@supabase/supa
 import { hashOtp } from "./otpHash.ts";
 import { accountProblem } from "./staffAuth.ts";
 import { normalizeEmail, normalizeNigerianPhone, sendSendchampEmail, sendSendchampSms } from "./sendchamp.ts";
+import { whatsappConfig, whatsappFirst } from "./whatsapp.ts";
 
 /**
  * ReqGen v4.7.0: one 6-digit code for every send and every decision, on the
@@ -79,12 +80,13 @@ async function log(admin: SupabaseClient, row: Record<string, unknown>) {
 export async function sendCode(ctx: ServerCtx, purpose: CodePurpose) {
   const { admin, user } = ctx;
   const status = deliveryStatus();
-  if (!status.key) throw new CodeError("ReqGen cannot send codes: the SMS and e-mail service (Sendchamp) is not set up on the server. Tell the Super Admin to add SENDCHAMP_API_KEY on Vercel.", 503);
+  const wa = whatsappConfig();
+  if (!status.key && !wa.on) throw new CodeError("ReqGen cannot send codes: the SMS and e-mail service (Sendchamp) is not set up on the server. Tell the Super Admin to add SENDCHAMP_API_KEY on Vercel.", 503);
   const { data: profile } = await admin.from("profiles").select("full_name,email,phone").eq("id", user.id).maybeSingle();
   const phone = normalizeNigerianPhone((profile as { phone?: string } | null)?.phone || null);
   const email = normalizeEmail((profile as { email?: string } | null)?.email || user.email || null);
-  const canSms = status.sms && !!phone, canEmail = status.email && !!email;
-  if (!canSms && !canEmail) throw new CodeError("Add your phone number or e-mail in My Account so ReqGen can send your code.");
+  const canSms = status.key && status.sms && !!phone, canEmail = status.key && status.email && !!email, canWa = wa.on && !!phone;
+  if (!canSms && !canEmail && !canWa) throw new CodeError("Add your phone number or e-mail in My Account so ReqGen can send your code.");
 
   const { data: recent } = await admin.from("sms_otps").select("created_at").eq("user_id", user.id).eq("purpose", purpose).order("created_at", { ascending: false }).limit(1).maybeSingle();
   const age = recent?.created_at ? (Date.now() - new Date(recent.created_at as string).getTime()) / 1000 : 9999;
@@ -101,12 +103,18 @@ export async function sendCode(ctx: ServerCtx, purpose: CodePurpose) {
   if (error && /check constraint|violates/i.test(error.message) && purpose !== "request_submission") ({ error } = await admin.from("sms_otps").insert({ ...row, purpose: "request_submission" }));
   if (error) throw new CodeError("The code could not be made: " + error.message, 500);
 
-  const sent: { sms: boolean; email: boolean } = { sms: false, email: false };
+  const sent: { sms: boolean; email: boolean; whatsapp: boolean } = { sms: false, email: false, whatsapp: false };
   const problems: string[] = [];
   const smsText = `Your ReqGen code is ${code}. It works for ${CODE_MINUTES} minutes. Do not share it.`;
+  // 6.4.0: the SAME code also goes by WhatsApp (template reqgen_code). WhatsApp never makes its own code.
+  const waSend = canWa
+    ? whatsappFirst({ admin, intent: "code", phone, params: [code], userId: user.id, sentBy: user.id }).then((r) => { sent.whatsapp = r.sent; if (!r.sent && (r.error || r.skipped)) problems.push(r.error || `WhatsApp: ${r.skipped}`); return r; })
+    : Promise.resolve(null);
   await Promise.all([
+    waSend,
     (async () => {
       if (!canSms || !phone) return;
+      if (!wa.codeSms) { const w = await waSend; if (w && w.skipSms) return; }
       try {
         const r = await sendSendchampSms({ to: phone, message: smsText });
         sent.sms = !(r && typeof r === "object" && "skipped" in r);
@@ -128,8 +136,8 @@ export async function sendCode(ctx: ServerCtx, purpose: CodePurpose) {
       }
     })(),
   ]);
-  if (!sent.sms && !sent.email) throw new CodeError(`The code could not be sent. ${problems.join(" ")}`.trim(), 502);
-  return { ok: true, sms: sent.sms, email: sent.email, phone: sent.sms ? mask.phone(phone) : null, emailTo: sent.email ? mask.email(email) : null, resendIn: RESEND_SECONDS, minutes: CODE_MINUTES };
+  if (!sent.sms && !sent.email && !sent.whatsapp) throw new CodeError(`The code could not be sent. ${problems.join(" ")}`.trim(), 502);
+  return { ok: true, sms: sent.sms, email: sent.email, whatsapp: sent.whatsapp, phone: sent.sms || sent.whatsapp ? mask.phone(phone) : null, emailTo: sent.email ? mask.email(email) : null, resendIn: RESEND_SECONDS, minutes: CODE_MINUTES };
 }
 
 /** Checks the code. For sending and decisions it writes the pass the database asks for. */

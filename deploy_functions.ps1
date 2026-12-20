@@ -1,6 +1,7 @@
 # ReqGen 6.1.0: deploys the Supabase Edge Functions reqgen-notify (SMS and e-mail notices),
 # reqgen-code (the back-up 6-digit code) and reqgen-office (staff accounts, reminders, backups, reset).
 # The app calls only these and the database, never the website.
+# 6.4.0: the WhatsApp token and phone ID too.
 # The Sendchamp key and the code secret are read from .env.local and sent straight to Supabase as secrets.
 # Nothing secret is printed, saved in the project or sent anywhere else.
 # Supabase prints notes and progress on the error stream; Windows PowerShell must not treat those as failures.
@@ -26,8 +27,9 @@ if (-not $url -or $url -notmatch 'https://([a-z0-9]+)\.supabase\.co') { Stop-Red
 $ref = $Matches[1]
 Good "Supabase project: $ref"
 
-$keys = @("SENDCHAMP_API_KEY","SENDCHAMP_SENDER_NAME","SENDCHAMP_ROUTE","SENDCHAMP_SMS_ENABLED","SENDCHAMP_EMAIL_ENABLED","SENDCHAMP_EMAIL_FROM_EMAIL","SENDCHAMP_EMAIL_FROM_NAME","SENDCHAMP_FROM_EMAIL","SENDCHAMP_FROM_NAME","OTP_HASH_SECRET","NEXT_PUBLIC_APP_URL")
+$keys = @("SENDCHAMP_API_KEY","SENDCHAMP_SENDER_NAME","SENDCHAMP_ROUTE","SENDCHAMP_SMS_ENABLED","SENDCHAMP_EMAIL_ENABLED","SENDCHAMP_EMAIL_FROM_EMAIL","SENDCHAMP_EMAIL_FROM_NAME","SENDCHAMP_FROM_EMAIL","SENDCHAMP_FROM_NAME","OTP_HASH_SECRET","NEXT_PUBLIC_APP_URL","WHATSAPP_TOKEN","WHATSAPP_PHONE_ID","WHATSAPP_WABA_ID","WHATSAPP_ENABLED","WHATSAPP_REPLACES_SMS","WHATSAPP_CODE_SMS","WHATSAPP_TEMPLATE_NAMES")
 if (-not $vals["SENDCHAMP_API_KEY"]) { Stop-Red "SENDCHAMP_API_KEY is not in .env.local. Copy it (and the other SENDCHAMP_ values and OTP_HASH_SECRET) from Vercel > Settings > Environment Variables into .env.local, then run this again." }
+if (-not $vals["WHATSAPP_TOKEN"] -or -not $vals["WHATSAPP_PHONE_ID"]) { Write-Host "  NOTE  WHATSAPP_TOKEN or WHATSAPP_PHONE_ID is not in .env.local. The app's notices will go by SMS and e-mail only (6.4.0 WhatsApp is off for the app)." -ForegroundColor Yellow } else { Good "WhatsApp settings found (the token is not shown)" }
 if (-not $vals["OTP_HASH_SECRET"]) { Write-Host "  NOTE  OTP_HASH_SECRET is not in .env.local. If Vercel has one, copy it too, so codes from the app and the website match." -ForegroundColor Yellow }
 
 $tmp = Join-Path $env:TEMP ("reqgen-secrets-" + [guid]::NewGuid().ToString() + ".env")

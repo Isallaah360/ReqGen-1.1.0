@@ -114,6 +114,9 @@ try {
   $packedIndex = Join-Path $assets "public\index.html"
   if (-not (Test-Path $packedIndex) -or ((Get-Content $packedIndex -Raw) -notmatch 'data-reqgen-app="2"')) { Stop-Red "Capacitor did not copy the app screens into the Android project." }
   Good "Android project prepared with the app screens inside."
+  # 4.2.2: ReqGen does not use Google (Firebase) services; a google-services.json left here is set aside
+  $gsj = Join-Path $Here "android\app\google-services.json"
+  if (Test-Path $gsj) { Move-Item $gsj (Join-Path $Here "google-services.json.not-used") -Force; Say "Set aside android\app\google-services.json: ReqGen does not use it." }
   Set-Content -Path (Join-Path $Here "android\local.properties") -Value ("sdk.dir=" + ($sdk -replace '\\','\\'))
 
   # 5. The ReqGen signing key (kept OUTSIDE the project; never on GitHub, Vercel or WhatsApp)
@@ -155,6 +158,10 @@ try {
       $playText = ($manifestText -split "`n" | Where-Object { $_ -notmatch "REQUEST_INSTALL_PACKAGES" }) -join "`n"
       [IO.File]::WriteAllText($manifest, $playText, (New-Object System.Text.UTF8Encoding $false))
       & .\gradlew.bat bundleRelease "-PREQGEN_VERSION_CODE=$vCode" "-PREQGEN_VERSION_NAME=$vName" --no-daemon
+      if ($LASTEXITCODE -ne 0) {
+        Say "Building again without the size reduction (R8) ..."
+        & .\gradlew.bat bundleRelease "-PREQGEN_VERSION_CODE=$vCode" "-PREQGEN_VERSION_NAME=$vName" "-PREQGEN_MINIFY=false" --no-daemon
+      }
       if ($LASTEXITCODE -ne 0) { Stop-Red "The Android build failed (see the red lines above)." }
     } finally {
       [IO.File]::WriteAllText($manifest, $manifestText, (New-Object System.Text.UTF8Encoding $false))
@@ -177,7 +184,12 @@ try {
     Write-Host "  This file is for Google Play only. Do not put it on the website or WhatsApp."
     exit 0
   }
+  # 4.3.0 (BAS-1218): R8 makes the APK smaller; if it cannot run here, build again without it
   & .\gradlew.bat assembleRelease "-PREQGEN_VERSION_CODE=$vCode" "-PREQGEN_VERSION_NAME=$vName" --no-daemon
+  if ($LASTEXITCODE -ne 0) {
+    Say "Building again without the size reduction (R8) ..."
+    & .\gradlew.bat assembleRelease "-PREQGEN_VERSION_CODE=$vCode" "-PREQGEN_VERSION_NAME=$vName" "-PREQGEN_MINIFY=false" --no-daemon
+  }
   if ($LASTEXITCODE -ne 0) { Stop-Red "The Android build failed (see the red lines above)." }
   Remove-Item Env:REQGEN_KEY_PASSWORD
   $apk = Join-Path $Here "android\app\build\outputs\apk\release\app-release.apk"

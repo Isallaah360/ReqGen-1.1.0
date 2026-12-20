@@ -11,7 +11,7 @@ import { CODE_EVENT, type CodeAsk } from "@/lib/codeConfirm";
  * as soon as it opens, checks it when the sixth number is typed, and offers
  * Resend after the wait. Centred K2 box; Escape or Cancel closes it.
  */
-type Sent = { sms: boolean; email: boolean; phone: string | null; emailTo: string | null; resendIn: number };
+type Sent = { sms: boolean; email: boolean; whatsapp?: boolean; phone: string | null; emailTo: string | null; resendIn: number };
 
 async function call(path: string, body: unknown) {
   const { data } = await supabase.auth.getSession();
@@ -73,7 +73,7 @@ function CodeBox({ ask, onDone }: { ask: CodeAsk; onDone: (ok: boolean) => void 
     catch (e) { setMsg(e instanceof Error ? e.message : "That code is not right."); setCode(""); setBusy(""); window.setTimeout(() => input.current?.focus(), 30); }
   }
 
-  const where = sent ? [sent.sms && sent.phone ? `by SMS to ${sent.phone}` : "", sent.email && sent.emailTo ? `by e-mail to ${sent.emailTo}` : ""].filter(Boolean).join(" and ") : "";
+  const where = sent ? [sent.whatsapp && sent.phone ? `by WhatsApp to ${sent.phone}` : "", sent.sms && sent.phone ? `by SMS to ${sent.phone}` : "", sent.email && sent.emailTo ? `by e-mail to ${sent.emailTo}` : ""].filter(Boolean).join(" and ") : "";
   return (
     <div className="rg-modal-backdrop rg-attention-backdrop rg-dialog-backdrop" role="presentation">
       <section className="rg-attention rg-dialog k-code" role="dialog" aria-modal="true" aria-labelledby="k-code-title">
@@ -85,7 +85,7 @@ function CodeBox({ ask, onDone }: { ask: CodeAsk; onDone: (ok: boolean) => void 
             onChange={(e) => { const v = e.target.value.replace(/\D/g, "").slice(0, 6); setCode(v); if (v.length === 6) void check(v); }} aria-describedby={msg ? "k-code-msg" : undefined} />
           {Array.from({ length: 6 }, (_, i) => <i key={i} className={i === code.length && sent ? "on" : undefined} aria-hidden="true">{code[i] || ""}</i>)}
         </label>
-        {sent ? <div className="k-code-chips">{sent.sms ? <span className="v4-chip v4-chip-green"><Icon name="smartphone" size="sm" />SMS sent</span> : null}{sent.email ? <span className="v4-chip v4-chip-green"><Icon name="mail" size="sm" />E-mail sent</span> : null}</div> : null}
+        {sent ? <div className="k-code-chips">{sent.whatsapp ? <span className="v4-chip v4-chip-green"><Icon name="message" size="sm" />WhatsApp sent</span> : null}{sent.sms ? <span className="v4-chip v4-chip-green"><Icon name="smartphone" size="sm" />SMS sent</span> : null}{sent.email ? <span className="v4-chip v4-chip-green"><Icon name="mail" size="sm" />E-mail sent</span> : null}</div> : null}
         {msg ? <p id="k-code-msg" role="alert" className="k-code-msg">{msg}</p> : null}
         {busy === "checking" ? <p className="v4-muted" style={{ margin: 0 }}>Checking…</p> : null}
         <div className="rg-attention-actions rg-dialog-actions">

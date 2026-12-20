@@ -10,3 +10,6 @@ audit-output/
 .vercel/
 .DS_Store
 npm-debug.log*
+
+# 6.4.0: copied from node_modules before each build
+/public/vendor/pdfjs/

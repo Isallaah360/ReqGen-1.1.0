@@ -342,7 +342,7 @@ export function buildApprovalSmsMessage(input: SendApprovalNotificationInput) {
   const appUrl =
     input.appUrl ||
     process.env.NEXT_PUBLIC_APP_URL ||
-    "https://req-gen-1-1-0.vercel.app";
+    "https://ietreqgen.barderians.com.ng";
 
   return `You have a pending ReqGen approval.
 
@@ -358,7 +358,7 @@ export function buildApprovalEmailText(input: SendApprovalNotificationInput) {
   const appUrl =
     input.appUrl ||
     process.env.NEXT_PUBLIC_APP_URL ||
-    "https://req-gen-1-1-0.vercel.app";
+    "https://ietreqgen.barderians.com.ng";
 
   if (input.registryReminderOnly) {
     return `ISLAMIC EDUCATION TRUST

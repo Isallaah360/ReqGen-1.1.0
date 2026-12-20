@@ -2,6 +2,7 @@ import { preflight } from "@/lib/server/cors";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { accountProblem } from "@/lib/server/staffAuth";
+import { whatsappFirst, type WaIntent } from "@/lib/whatsapp";
 import { normalizeEmail, normalizeNigerianPhone, sendSendchampEmail, sendSendchampSms } from "@/lib/sendchamp";
 
 export const runtime = "nodejs";
@@ -31,7 +32,7 @@ type Kind = "approval" | "returned" | "completed" | "rejected";
 // On unless set to "false", and only when the Sendchamp key is present (v4.6.9: an unset switch no longer
 // silently turns alerts off).
 const flag = (name: string) => String(process.env[name] || "").toLowerCase() !== "false" && !!process.env.SENDCHAMP_API_KEY;
-const appUrl = () => process.env.NEXT_PUBLIC_APP_URL || "https://req-gen-1-1-0.vercel.app";
+const appUrl = () => process.env.NEXT_PUBLIC_APP_URL || "https://ietreqgen.barderians.com.ng";
 const text = (v: string | null | undefined, fallback = "—") => String(v || "").trim() || fallback;
 const key = (v: string | null | undefined) => String(v || "").toLowerCase().replace(/[\s_-]+/g, "");
 
@@ -139,6 +140,10 @@ export async function POST(req: NextRequest) {
     let emailSent = false, smsSent = false;
     let emailError: string | null = null, smsError: string | null = null;
 
+    // 6.4.0: WhatsApp first, at the same time as the e-mail. When Meta accepts it, the SMS copy is left out.
+    const intent: WaIntent = kind === "returned" ? "request_returned" : kind === "completed" ? "request_completed" : kind === "rejected" ? "request_not_approved" : "approval_required";
+    const waP = whatsappFirst({ admin, intent, phone: recipient.phone, params: [name, text(r.request_no, "Request"), text(r.current_stage, "Pending Review")], userId: recipient.id, requestId: r.id, sentBy: user.id });
+
     if (flag("SENDCHAMP_EMAIL_ENABLED")) {
       if (!email) {
         emailError = "Recipient email is missing or invalid.";
@@ -155,7 +160,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (flag("SENDCHAMP_SMS_ENABLED")) {
+    const wa = await waP;
+    if (flag("SENDCHAMP_SMS_ENABLED") && !wa.skipSms) {
       if (!phone) {
         smsError = "Recipient phone number is missing or invalid.";
         await log(admin, { ...base, phone: recipient.phone || null, channel: "sms", message: m.sms, provider: "sendchamp-sms", route, status: "failed", error: smsError });
@@ -171,11 +177,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (!flag("SENDCHAMP_EMAIL_ENABLED") && !flag("SENDCHAMP_SMS_ENABLED")) {
+    if (!flag("SENDCHAMP_EMAIL_ENABLED") && !flag("SENDCHAMP_SMS_ENABLED") && !wa.sent) {
       return jsonError("SMS and email are switched off on the server (SENDCHAMP_API_KEY is missing, or SENDCHAMP_SMS_ENABLED / SENDCHAMP_EMAIL_ENABLED are false).", 503);
     }
-    if (!emailSent && !smsSent) return jsonError(emailError || smsError || "Notification could not be delivered through SMS or email.", 500);
-    return NextResponse.json({ ok: true, kind, recipient: name, emailSent, smsSent, emailError, smsError });
+    if (!emailSent && !smsSent && !wa.sent) return jsonError(emailError || smsError || wa.error || "Notification could not be delivered through WhatsApp, SMS or email.", 500);
+    return NextResponse.json({ ok: true, kind, recipient: name, emailSent, smsSent, whatsappSent: wa.sent, emailError, smsError });
   } catch (e) {
     return jsonError(e instanceof Error ? e.message : "Notification failed.", 500);
   }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { accountProblem } from "@/lib/server/staffAuth";
 import { normalizeEmail, normalizeNigerianPhone, sendSendchampEmail, sendSendchampSms } from "@/lib/sendchamp";
+import { whatsappFirst } from "@/lib/whatsapp";
 
 export const runtime = "nodejs";
 
@@ -54,7 +55,9 @@ export async function POST(req: NextRequest) {
   const text = `IET REQGEN: Reminder - request ${r.request_no || ""} is waiting for you at ${r.current_stage || "your step"}. Please log in: ${link}`;
   let sms = "skipped", email = "skipped";
   const phone = normalizeNigerianPhone(p?.phone);
-  if (flag("SENDCHAMP_SMS_ENABLED") && phone) {
+  // 6.4.0: WhatsApp first; when Meta accepts it, the SMS is left out
+  const wa = await whatsappFirst({ admin, intent: "request_reminder", phone: p?.phone, params: [p?.full_name || "Officer", r.request_no || "a request", r.current_stage || "your"], userId: p?.id || null, requestId: r.id, sentBy: auth.user.id });
+  if (flag("SENDCHAMP_SMS_ENABLED") && phone && !wa.skipSms) {
     try { await sendSendchampSms({ to: phone, message: text }); sms = "sent"; } catch (e) { sms = e instanceof Error ? `failed: ${e.message}` : "failed"; }
   } else if (!phone) sms = "no phone";
   const mail = normalizeEmail(p?.email);
@@ -64,5 +67,5 @@ export async function POST(req: NextRequest) {
       email = "sent";
     } catch (e) { email = e instanceof Error ? `failed: ${e.message}` : "failed"; }
   } else if (!mail) email = "no email";
-  return NextResponse.json({ ok: true, recipient: p?.full_name || "Officer", sms, email });
+  return NextResponse.json({ ok: true, recipient: p?.full_name || "Officer", whatsapp: wa.sent ? "sent" : wa.error ? `failed: ${wa.error}` : "skipped", sms, email });
 }

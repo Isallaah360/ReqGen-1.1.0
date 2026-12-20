@@ -11,6 +11,7 @@ import RequestAccessGate from "@/app/components/requests/RequestAccessGate";
 import { supabase } from "@/lib/supabaseClient";
 import { signedAsLabel } from "@/lib/roles";
 import DirectPrint from "./DirectPrint";
+import { isReviewCopy, tellViewerPaperShown } from "@/lib/v4/paperReview";
 import type { DirectPerson } from "@/lib/directLetter";
 
 type Req = {
@@ -412,6 +413,19 @@ function PrintRequestPageContent() {
   }, [accountHistory, checkedHistory, hrHistory, isPersonal, req?.checked_by_name, req?.checked_signature_snapshot, req?.hr_name, req?.hr_signature_snapshot]);
 
   useA4Fit(sheetRef, [req, history, loading]);
+  // 6.4.0 (A3): opened inside the paper viewer: no menu, no Print button, and the viewer is told
+  // once the whole paper (names, signatures, comments) is on the screen.
+  const [reviewCopy, setReviewCopy] = useState(false);
+  useEffect(() => {
+    if (!isReviewCopy()) return;
+    document.documentElement.classList.add("rg-review");
+    queueMicrotask(() => setReviewCopy(true));
+  }, []);
+  useEffect(() => {
+    if (!reviewCopy || loading || !req || !canOpenPrintPage) return;
+    const t = window.setTimeout(() => tellViewerPaperShown("request", req.id), 700);
+    return () => window.clearTimeout(t);
+  }, [reviewCopy, loading, req, history, canOpenPrintPage]);
   useA4Fit(trailRef, [req, history, loading]);
   const trail = useMemo(() => [...history].reverse().filter((h) => {
     const a = String(h.action_type || "").toLowerCase();
@@ -524,7 +538,8 @@ function PrintRequestPageContent() {
         };
       }
 
-      if (!isCompletedOrPaid(reqRow.status, reqRow.current_stage)) {
+      // 6.4.0 (A3): the read-only review copy opens at any stage; printing still needs a completed request.
+      if (!isCompletedOrPaid(reqRow.status, reqRow.current_stage) && !isReviewCopy()) {
         setMsg("Printing is allowed only after the request has been completed or paid.");
         setLoading(false);
         setRefreshing(false);
@@ -708,7 +723,7 @@ function PrintRequestPageContent() {
     );
   }
 
-  if (msg && (!req || !canOpenPrintPage || !requestIsCompletedForPrint)) {
+  if (msg && (!req || !canOpenPrintPage || (!requestIsCompletedForPrint && !reviewCopy))) {
     return (
       <main className="min-h-screen bg-slate-100 px-4 py-8">
         <div className="mx-auto max-w-3xl rounded-2xl border bg-white p-6 shadow-sm">

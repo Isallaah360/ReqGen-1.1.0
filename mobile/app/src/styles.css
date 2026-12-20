@@ -46,7 +46,7 @@ svg{flex:none}
 .ah .ttl{font-weight:800;font-size:16px;line-height:1.25;font-family:inherit;flex:1;text-align:center;margin-right:44px;overflow-wrap:anywhere}
 .big{margin:8px 18px 10px;font-weight:800;font-size:28px;line-height:1.15;font-family:inherit;letter-spacing:-.01em}
 
-.grp{background:var(--card);border-radius:18px;overflow:hidden;box-shadow:var(--sh)}
+.grp{background:var(--card);border-radius:18px;overflow:hidden;box-shadow:var(--sh);border:1px solid var(--line)}
 .cell{display:flex;align-items:center;gap:12px;padding:12px 14px;min-height:62px;color:var(--ink);width:100%;text-align:left}
 .cell+.cell{border-top:1px solid var(--line)}
 button.cell:active{background:var(--card2)}
@@ -126,7 +126,7 @@ textarea.inp{padding:12px 14px;min-height:100px;resize:none;line-height:1.45}
 
 /* tab bar */
 .tb{position:fixed;left:12px;right:12px;bottom:calc(12px + var(--safe-b));height:72px;border-radius:26px;background:var(--glass);
-  -webkit-backdrop-filter:blur(18px) saturate(1.7);backdrop-filter:blur(18px) saturate(1.7);border:1px solid var(--gline);
+  border:1px solid var(--gline);
   box-shadow:0 10px 30px rgba(28,43,90,.16);display:grid;grid-template-columns:repeat(5,1fr);align-items:center;padding:0 6px;z-index:5}
 .tb button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-weight:700;font-size:11px;color:var(--mute);min-height:56px;position:relative}
 .tb button[aria-current="page"]{color:var(--ink)}
@@ -236,13 +236,13 @@ textarea.inp{padding:12px 14px;min-height:100px;resize:none;line-height:1.45}
   --hero:linear-gradient(135deg,#EF3F27 0%,#F47824 45%,#F9A11F 100%);--onhero:#000000;--onhero2:rgba(0,0,0,.74);--acc:#0F2A38;--acct:#7AC7EB;
   --sh:0 1px 2px rgba(0,0,0,.4),0 8px 22px rgba(0,0,0,.3);--scrim:rgba(0,0,0,.6);
 }
-:root[data-look] body{font-family:"Plus Jakarta Sans",system-ui,-apple-system,Roboto,Arial,sans-serif}
+:root[data-look] body{font-family:system-ui,-apple-system,Roboto,"Segoe UI",Arial,sans-serif}
 :root[data-look] .hero{background:var(--hero);color:var(--onhero);position:relative;overflow:hidden}
 :root[data-look] .hero::after{content:"";position:absolute;right:-40px;top:-40px;width:150px;height:150px;border-radius:50%;background:rgba(255,255,255,.13);pointer-events:none}
 :root[data-look] .hero small,:root[data-look] .hero span{color:var(--onhero2)}
 :root[data-look] .hero .btn{background:rgba(255,255,255,.95);color:#111111;position:relative;z-index:1}
 :root[data-look] .grp,:root[data-look] .card{border-radius:20px}
-:root[data-look] .card{border-color:transparent}
+:root[data-look] .card{border:1px solid var(--line)} /* 4.3.0 (BAS-1218): cards with a 1 px line */
 :root[data-look] .btn{border-radius:16px;font-weight:800}
 :root[data-look] .bs{border-color:var(--line)}
 :root[data-look] .av{background:var(--acc);color:var(--acct)}
@@ -255,8 +255,8 @@ textarea.inp{padding:12px 14px;min-height:100px;resize:none;line-height:1.45}
 :root[data-look] .ib{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.06)}
 :root[data-look] .ib .dot{background:#EF3F27;box-shadow:0 0 0 2px var(--card)}
 :root[data-look] .ah .back{background:var(--card)}
-/* bottom bar: full width, frosted, the chosen tab in a soft pill, a round raised New button */
-:root[data-look] .tb{left:0;right:0;bottom:0;height:calc(76px + var(--safe-b));padding:0 4px var(--safe-b);border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none}
+/* bottom bar: full width, SOLID (BAS-1218: no glass, no blur), the chosen tab in a soft pill, a round raised New button */
+:root[data-look] .tb{left:0;right:0;bottom:0;height:calc(76px + var(--safe-b));padding:0 4px var(--safe-b);border-radius:0;border:0;border-top:1px solid var(--line);box-shadow:none;background:var(--card)}
 :root[data-look] .tb button{gap:4px}
 :root[data-look] .tb button > svg{box-sizing:content-box;padding:4px 16px;border-radius:999px;transition:background .16s}
 :root[data-look] .tb button[aria-current="page"]{color:var(--ort)}
@@ -343,72 +343,12 @@ textarea.inp{padding:12px 14px;min-height:100px;resize:none;line-height:1.45}
 .prof{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:6px 0 8px}
 .prof .av{box-shadow:0 0 0 4px #F9A11F}
 .prof b{font-size:20px}.prof small{color:var(--mute)}
-.look2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.look2 button{display:flex;flex-direction:column;gap:8px;padding:10px;border-radius:18px;background:var(--card);border:2px solid var(--line);text-align:left;transition:border-color .2s,transform .15s}
-.look2 button:active{transform:scale(.97)}
-.look2 button[aria-checked="true"]{border-color:#F9A11F;box-shadow:0 0 0 3px rgba(249,161,31,.25)}
-.look2 span{display:flex;flex-direction:column;gap:2px}.look2 small{color:var(--mute);font-size:12px}
-.look-pv{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:10px;border-radius:12px}
-.look-pv b{aspect-ratio:1;border-radius:6px}
-.look-pv-grid{background:#F5F7F8}.look-pv-grid b:nth-child(1){background:#146185}.look-pv-grid b:nth-child(2){background:#31A8E0}.look-pv-grid b:nth-child(3){background:#F9A11F}.look-pv-grid b:nth-child(4){background:#F47824}
-.look-pv-glass{background:radial-gradient(circle at 20% 10%,rgba(49,168,224,.6),transparent 60%),#0B3D55}.look-pv-glass b{background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.35)}.look-pv-glass b:nth-child(3){background:#F9A11F}
 /* gentle motion on every button, card and row */
 .btn{transition:transform .15s ease,box-shadow .15s ease,filter .15s}
 .btn:active{transform:scale(.96)}
 .cell{transition:background .15s}
 .cell:active{background:var(--card2)}
 @media (prefers-reduced-motion: reduce){.app,.app-nd{animation:none}.app-ic,.btn{transition:none}}
-
-/* ---- Glass Dock look ---- */
-:root[data-look="glass"][data-theme="dark"]{
-  --bg:#0B3D55;--card:rgba(255,255,255,.08);--card2:rgba(255,255,255,.06);--ink:#FFFFFF;--ink2:#E2F1F9;--mute:#DCEFF8;--line:rgba(255,255,255,.20);--hdr:#0B3D55;
-  --or:#F9A11F;--ont:#000000;--ort:#FCD089;--ors:rgba(124,75,3,.82);--ok:#9AD6F2;--oks:rgba(4,40,58,.55);--wa:#FCD089;--was:rgba(124,75,3,.82);
-  --er:#FFB4A8;--ers:rgba(80,10,0,.5);--in:#9AD6F2;--ins:rgba(4,40,58,.55);--sk:rgba(255,255,255,.10);--glass:rgba(11,61,85,.62);--gline:rgba(255,255,255,.24);
-  --hero:rgba(4,40,58,.45);--onhero:#FFFFFF;--onhero2:#E2F1F9;--acc:rgba(124,75,3,.82);--acct:#FCD089;
-  --sh:0 8px 24px rgba(0,0,0,.2);--scrim:rgba(0,20,30,.6);color-scheme:dark;
-}
-:root[data-look="glass"][data-theme="dark"] .scr{background:radial-gradient(circle at 8% 4%,rgba(49,168,224,.25),transparent 42%),radial-gradient(circle at 100% 58%,rgba(249,161,31,.18),transparent 40%),radial-gradient(circle at 30% 100%,rgba(49,168,224,.18),transparent 45%),#0B3D55}
-:root[data-look="glass"][data-theme="dark"] .grp,:root[data-look="glass"][data-theme="dark"] .card,:root[data-look="glass"][data-theme="dark"] .hero,:root[data-look="glass"][data-theme="dark"] .look2 button{-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.22)}
-:root[data-look="glass"][data-theme="dark"] .hero .btn{background:#F9A11F;color:#000}
-:root[data-look="glass"][data-theme="dark"] .sheet,:root[data-look="glass"][data-theme="dark"] .dlg{background:#0E4A66;color:#fff}
-:root[data-look="glass"][data-theme="dark"] .inp{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)}
-:root[data-look="glass"][data-theme="dark"] .inp::placeholder{color:#CFE8F5;opacity:1}
-:root[data-look="glass"][data-theme="dark"] option{color:#111111;background:#FFFFFF}
-:root[data-look="glass"][data-theme="dark"] .tb{background:rgba(11,61,85,.72);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid rgba(255,255,255,.22)}
-:root[data-look="glass"][data-theme="dark"] .tb button{color:#CFE8F5}
-:root[data-look="glass"][data-theme="dark"] .tb button[aria-current="page"]{color:#FBC06A}
-:root[data-look="glass"][data-theme="dark"] .tb .fab{background:#F9A11F;color:#000;box-shadow:0 8px 18px rgba(249,161,31,.4)}
-:root[data-look="glass"][data-theme="dark"] .app-ic{box-shadow:0 8px 18px rgba(0,0,0,.25)}
-:root[data-look="glass"][data-theme="dark"] .app-t{color:#FFFFFF;text-shadow:0 1px 2px rgba(0,0,0,.35)}
-:root[data-look="glass"][data-theme="dark"] .app-nd{box-shadow:0 0 0 2px #0B3D55}
-:root[data-look="glass"][data-theme="dark"] .brand-word span{color:#FBC06A}
-:root[data-look="glass"][data-theme="dark"] .btn.bs{background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)}
-:root[data-look="glass"][data-theme="dark"] .btn.bp{background:#F9A11F;color:#000}
-:root[data-look="glass"][data-theme="dark"] .splash{background:#0B3D55}
-/* 4.2.2: Glass Dock in light (frosted glass on soft IET blue) */
-:root[data-look="glass"][data-theme="light"]{
-  --bg:#E4F2FA;--card:rgba(255,255,255,.74);--card2:rgba(255,255,255,.55);--ink:#0B2533;--ink2:#173B4D;--mute:#34495A;--line:rgba(20,97,133,.18);--hdr:#0E4A66;
-  --or:#146185;--ont:#FFFFFF;--ort:#7C4B03;--ors:#FDEBCB;--ok:#146185;--oks:#DDF0F9;--wa:#7C4B03;--was:#FDEBCB;
-  --er:#B8301C;--ers:#FBE2DD;--in:#146185;--ins:#DDF0F9;--sk:rgba(20,97,133,.10);--glass:rgba(255,255,255,.72);--gline:rgba(20,97,133,.20);
-  --hero:linear-gradient(135deg,#146185 0%,#0E4A66 100%);--onhero:#FFFFFF;--onhero2:#E2F1F9;--acc:#FDEBCB;--acct:#7C4B03;
-  --sh:0 8px 24px rgba(14,74,102,.12);--scrim:rgba(4,30,44,.45);color-scheme:light;
-}
-:root[data-look="glass"][data-theme="light"] .scr{background:radial-gradient(circle at 8% 4%,rgba(49,168,224,.28),transparent 42%),radial-gradient(circle at 100% 58%,rgba(249,161,31,.20),transparent 40%),radial-gradient(circle at 30% 100%,rgba(49,168,224,.20),transparent 45%),#E4F2FA}
-:root[data-look="glass"][data-theme="light"] .grp,:root[data-look="glass"][data-theme="light"] .card,:root[data-look="glass"][data-theme="light"] .look2 button{-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.9)}
-:root[data-look="glass"][data-theme="light"] .hero .btn{background:#F9A11F;color:#000}
-:root[data-look="glass"][data-theme="light"] .sheet,:root[data-look="glass"][data-theme="light"] .dlg{background:#F4FAFD;color:#0B2533}
-:root[data-look="glass"][data-theme="light"] .inp{background:rgba(255,255,255,.85);color:#0B2533;border-color:rgba(20,97,133,.3)}
-:root[data-look="glass"][data-theme="light"] .inp::placeholder{color:#45535E;opacity:1}
-:root[data-look="glass"][data-theme="light"] .tb{background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid rgba(20,97,133,.18)}
-:root[data-look="glass"][data-theme="light"] .tb button{color:#34495A}
-:root[data-look="glass"][data-theme="light"] .tb button[aria-current="page"]{color:#146185}
-:root[data-look="glass"][data-theme="light"] .tb .fab{background:#F9A11F;color:#000;box-shadow:0 8px 18px rgba(249,161,31,.4)}
-:root[data-look="glass"][data-theme="light"] .app-ic{box-shadow:0 8px 18px rgba(14,74,102,.18)}
-:root[data-look="glass"][data-theme="light"] .app-t{color:#0B2533}
-:root[data-look="glass"][data-theme="light"] .app-nd{box-shadow:0 0 0 2px #E4F2FA}
-:root[data-look="glass"][data-theme="light"] .brand-word span{color:#7C4B03}
-:root[data-look="glass"][data-theme="light"] .btn.bs{background:rgba(255,255,255,.8);color:#146185;border-color:rgba(20,97,133,.3)}
-:root[data-look="glass"][data-theme="light"] .btn.bp{background:#146185;color:#FFFFFF}
 
 /* 4.2.2: links inside messages */
 a.lnk { color: var(--acct, #146185); text-decoration: underline; text-underline-offset: 2px; font-weight: 700; overflow-wrap: anywhere; }
@@ -426,3 +366,26 @@ a.lnk { color: var(--acct, #146185); text-decoration: underline; text-underline-
 /* 4.2.2: attach from the camera or the phone */
 .attach2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media (max-width:339px){.attach2{grid-template-columns:1fr}}
+
+/* 4.3.0 (A1, A3): files and papers open inside the app, view only */
+.viewer-body{gap:10px}
+.viewer-host{display:flex;flex-direction:column;min-height:60vh}
+.viewer-host .fv-scroll{max-height:none}
+.paper-view{display:flex;flex-direction:column;gap:12px;align-items:center;width:100%;overflow:hidden}
+.paper-view.zoomed{align-items:flex-start;overflow-x:auto}
+.paper-zoom{position:fixed;right:16px;bottom:calc(96px + var(--safe-b));display:flex;gap:8px;z-index:3}
+.paper-zoom button{width:44px;height:44px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:22px;font-weight:700;box-shadow:0 1px 4px rgba(14,74,102,.2)}
+.paper-zoom button:disabled{opacity:.45}
+.paper-view .p4-page,.paper-view .dl-sheet{box-shadow:0 1px 4px rgba(14,74,102,.18);border-radius:4px;flex-shrink:0}
+
+/* 4.3.0 (BAS-1218): the bottom tabs stay on every page. Pages opened on top leave room for them, and
+   their action bar sits just above the tabs. */
+html.tabs-on .scr.in .body.nobar{padding-bottom:calc(104px + var(--safe-b))}
+html.tabs-on .scr.in .body.withbar{padding-bottom:calc(186px + var(--safe-b))}
+html.tabs-on .scr.in .bar{bottom:calc(76px + var(--safe-b));padding-bottom:12px}
+html.tabs-on .paper-zoom{bottom:calc(172px + var(--safe-b))}
+/* 4.3.0 (BAS-1218): "where you are", a small line above the page title */
+.ah{flex-wrap:wrap}
+.ah .where{flex:0 0 100%;box-sizing:border-box;order:-1;text-align:center;color:var(--mute);font-weight:700;font-size:12px;line-height:1.3;margin:0 0 -2px;padding:0 44px;overflow-wrap:anywhere}
+/* on pages opened on top, the New button sits in the bar (not raised), so it never covers the action bar */
+:root[data-look] .tb.flat .fab{width:40px;height:40px;margin-top:0;border-width:0;box-shadow:none}

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Fingerprint, KeyRound, Mail, Smartphone } from "lucide-react";
+import { Fingerprint, KeyRound, Mail, MessageCircle, Smartphone } from "lucide-react";
 import { fn, onCodeAsk, plainError, store } from "../lib/core";
 import { buzz, finger, pin } from "../lib/native";
 import { ensureDevice, proveDevice } from "../lib/device";
@@ -92,7 +92,7 @@ function ConfirmSheet({ what, purpose, onDone }: { what: string; purpose: "actio
 }
 
 // ---- the back-up: a 6-digit code by SMS and e-mail (ReqGen's own database program sends it) ----------------
-type Sent = { sms: boolean; email: boolean; phone: string | null; emailTo: string | null; resendIn: number };
+type Sent = { sms: boolean; email: boolean; whatsapp?: boolean; phone: string | null; emailTo: string | null; resendIn: number };
 function CodeSheet({ what, purpose, note, onDone }: { what: string; purpose: "action" | "sign_in"; note: string | null; onDone: (ok: boolean) => void }) {
   const [code, setCode] = useState("");
   const [sent, setSent] = useState<Sent | null>(null);
@@ -120,7 +120,7 @@ function CodeSheet({ what, purpose, note, onDone }: { what: string; purpose: "ac
     try { await fn("reqgen-code", { step: "verify", purpose, code: v }); buzz.ok(); onDone(true); }
     catch (e) { buzz.bad(); setMsg(plainError(e)); setBad(true); window.setTimeout(() => setBad(false), 400); setCode(""); setBusy(""); window.setTimeout(() => input.current?.focus(), 60); }
   }
-  const where = sent ? [sent.sms && sent.phone ? `by SMS to ${sent.phone}` : "", sent.email && sent.emailTo ? `by e-mail to ${sent.emailTo}` : ""].filter(Boolean).join(" and ") : "";
+  const where = sent ? [sent.whatsapp && sent.phone ? `by WhatsApp to ${sent.phone}` : "", sent.sms && sent.phone ? `by SMS to ${sent.phone}` : "", sent.email && sent.emailTo ? `by e-mail to ${sent.emailTo}` : ""].filter(Boolean).join(" and ") : "";
   return (
     <Sheet open onClose={() => { if (busy !== "checking") onDone(false); }} title="Enter the 6-digit code">
       {note ? <Note tone="wa">{note}</Note> : null}
@@ -139,7 +139,8 @@ function CodeSheet({ what, purpose, note, onDone }: { what: string; purpose: "ac
       </div>
       {sent ? (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <span className={`chip ${sent.sms ? "c-ok" : "c-mu"}`}><Smartphone size={14} />{sent.sms ? "SMS sent" : "No phone number"}</span>
+          {sent.whatsapp ? <span className="chip c-ok"><MessageCircle size={14} />WhatsApp sent</span> : null}
+          <span className={`chip ${sent.sms ? "c-ok" : "c-mu"}`}><Smartphone size={14} />{sent.sms ? "SMS sent" : sent.whatsapp ? "No SMS needed" : "No phone number"}</span>
           <span className={`chip ${sent.email ? "c-ok" : "c-mu"}`}><Mail size={14} />{sent.email ? "E-mail sent" : "No e-mail"}</span>
         </div>
       ) : null}

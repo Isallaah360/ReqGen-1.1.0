@@ -3,6 +3,7 @@ import "../env.ts";
 import { CodeError, deliveryStatus, serverUser } from "./codeService.ts";
 import { json, preflight } from "./cors.ts";
 import { normalizeEmail, normalizeNigerianPhone, sendSendchampEmail, sendSendchampSms } from "./sendchamp.ts";
+import { whatsappConfig, whatsappFirst } from "./whatsapp.ts";
 
 
 /**
@@ -42,11 +43,14 @@ export async function POST(req: Request) {
     if (!to.length && !sender) return json(req, { ok: true, told: 0 });
 
     const status = deliveryStatus();
-    if (!status.key) return json(req, { ok: false, told: 0, error: "SMS and e-mail are not set up on the server (Sendchamp). The in-app notice was still sent." }, 503);
+    if (!status.key && !whatsappConfig().on) return json(req, { ok: false, told: 0, error: "SMS and e-mail are not set up on the server (Sendchamp). The in-app notice was still sent." }, 503);
     const site = process.env.NEXT_PUBLIC_APP_URL || "https://ietreqgen.barderians.com.ng";
     const no = String(r.request_no || "A request");
     const mainLine = body.kind === "answered" ? `${no} has a new answer.` : `${no} is waiting for your action.`;
-    const { data: rows } = await admin.from("profiles").select("id,full_name,phone,email").in("id", sender ? [...to, sender] : to);
+    const { data: rows } = await admin.from("profiles").select("id,full_name,phone,email").in("id", [...new Set([...(sender ? [...to, sender] : to), ...(r.current_owner ? [r.current_owner] : [])])]);
+    // 6.4.0: for WhatsApp, the person or step that now holds the request
+    const holderRow = ((rows || []) as Array<{ id: string; full_name: string | null }>).find((x) => x.id === r.current_owner);
+    const nextHolder = holderRow?.full_name || (r.current_stage ? String(r.current_stage) : "next officer");
     let told = 0;
     const problems: string[] = [];
     for (const p of (rows || []) as Array<{ id: string; full_name: string | null; phone: string | null; email: string | null }>) {
@@ -54,8 +58,16 @@ export async function POST(req: Request) {
       if (dup && dup.length) continue;
       const phone = normalizeNigerianPhone(p.phone), email = normalizeEmail(p.email);
       const line = p.id === sender ? `${no} has moved on. Open ReqGen to see where it is.` : mainLine;
+      if (!to.includes(p.id) && p.id !== sender) continue; // read only for the holder's name
       let any = false;
-      if (status.sms && phone) {
+      // 6.4.0: WhatsApp first; when Meta accepts it, the SMS copy is left out
+      const wa = await whatsappFirst({
+        admin, intent: p.id === sender ? "request_moved_on" : body.kind === "answered" ? "new_answer" : "waiting_for_you",
+        phone: p.phone, params: p.id === sender ? [p.full_name || "Staff", no, nextHolder] : [p.full_name || "Staff", no],
+        userId: p.id, requestId: r.id, sentBy: user.id,
+      });
+      if (wa.sent) any = true;
+      if (status.sms && phone && !wa.skipSms) {
         try { await sendSendchampSms({ to: phone, message: `IET ReqGen: ${line} Open ReqGen: ${site}` }); any = true; }
         catch (e) { problems.push(e instanceof Error ? e.message : "SMS not sent"); }
         await admin.from("sms_logs").insert({ request_id: r.id, recipient_user_id: p.id, phone, channel: "sms", message: line, provider: "sendchamp-sms", status: any ? "sent" : "failed", sent_by: user.id });

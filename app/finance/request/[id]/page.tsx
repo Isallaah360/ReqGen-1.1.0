@@ -17,6 +17,10 @@ import { useIdentity } from "@/app/components/v4/useIdentity";
 import Icon from "@/app/components/v4/Icon";
 import { Select } from "@/app/components/v4/Select";
 import { Chip, Notice, Skeleton, V4Page } from "@/app/components/v4/ui";
+import FileViewer, { type ViewFile } from "@/app/components/v4/FileViewer";
+import PaperViewer from "@/app/components/v4/PaperViewer";
+import { usePaperViews } from "@/lib/v4/paperReview";
+import { useDownloadPower } from "@/lib/v4/attachmentAccess";
 
 type Req = {
   id: string; request_no: string | null; title: string | null; details: string | null; amount: number | null; status: string | null; current_stage: string | null;
@@ -24,7 +28,7 @@ type Req = {
   requester_name: string | null; dept_id: string | null; subhead_id: string | null; request_type: string | null; personal_category: string | null; updated_at: string | null; created_at: string | null;
 };
 const REQ_COLUMNS = "id,request_no,title,details,amount,status,current_stage,current_owner,assigned_account_officer_id,assigned_account_officer_user_id,assigned_account_officer_name,requester_name,dept_id,subhead_id,request_type,personal_category,updated_at,created_at";
-type Attachment = { id: string; file_name: string; file_path: string; file_size: number | null };
+type Attachment = { id: string; file_name: string; file_path: string; file_size: number | null; uploaded_by?: string | null };
 type Chain = { step_order: number; stage: string; owner_name: string | null; state: string; acted_by_name: string | null; acted_at: string | null };
 type Mode = "Transfer" | "Cash" | "Cheque";
 type Msg = { tone: "red" | "green" | "amber" | "blue"; text: string };
@@ -65,6 +69,12 @@ function TreatRequest() {
   const [narration, setNarration] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<Msg | null>(null);
+  // 6.4.0: attachments open inside ReqGen (A1); the full paper must be read before Treat (A3).
+  const [viewing, setViewing] = useState<ViewFile | null>(null);
+  const [paperOpen, setPaperOpen] = useState(false);
+  const papers = usePaperViews("request", id ? [id] : [], me.userId);
+  const paperRead = papers.seen.has(id);
+  const downloadPower = useDownloadPower(me.userId);
 
   const loadChecks = useCallback(async (rid: string) => {
     const { data } = await supabase.from("request_attachment_checks").select("attachment_id,checked_by").eq("request_id", rid).eq("checked_by", me.userId);
@@ -81,7 +91,7 @@ function TreatRequest() {
       row.dept_id ? supabase.from("departments").select("name").eq("id", row.dept_id).maybeSingle() : Promise.resolve({ data: null }),
       row.subhead_id ? supabase.from("subheads").select(SUBHEAD_COLUMNS).eq("id", row.subhead_id).maybeSingle() : Promise.resolve({ data: null }),
       supabase.rpc("reqgen_request_chain", { p_request_id: id }),
-      supabase.from("request_attachments").select("id,file_name,file_path,file_size").eq("request_id", id).order("created_at"),
+      supabase.from("request_attachments").select("id,file_name,file_path,file_size,uploaded_by").eq("request_id", id).order("created_at"),
       supabase.from("profiles").select("signature_url").eq("id", me.userId).maybeSingle(),
       supabase.from("payment_voucher_counter_signatories").select("full_name,signatory_type").eq("is_active", true).order("full_name"),
       supabase.from("reqgen_payee_bank_accounts").select("account_name,account_number,bank_name").eq("payee_key", payeeKey(row.requester_name)).maybeSingle(),
@@ -114,10 +124,15 @@ function TreatRequest() {
   const dgDone = useMemo(() => chain.filter((c) => c.state === "done").pop(), [chain]);
   const bankOk = bank.name.trim().length > 1 && bank.number.replace(/\D/g, "").length === 10 && bank.bank.trim().length > 1;
 
-  async function checkFile(f: Attachment) {
-    const { data } = await supabase.storage.from("request-attachments").createSignedUrl(f.file_path, 600);
-    if (data?.signedUrl) window.open(data.signedUrl, "_blank", "noopener");
-    if (checked.has(f.id) || !req) return;
+  function viewFile(f: Attachment) {
+    if (!req) return;
+    setViewing({ bucket: "request-attachments", path: f.file_path, name: f.file_name, size: f.file_size, requestId: req.id, stage: req.current_stage, uploadedBy: f.uploaded_by || null });
+  }
+
+  // Viewing a file inside ReqGen is the check (as before, when it opened in a new tab).
+  async function markChecked(path: string) {
+    const f = files.find((x) => x.file_path === path);
+    if (!f || checked.has(f.id) || !req || !mine) return;
     const { error } = await supabase.from("request_attachment_checks").upsert({
       request_id: req.id, attachment_id: f.id, checked_by: me.userId, checked_by_name: me.name || null, checked_by_role: "Account Officer",
       check_status: "Checked", check_comment: `Checked by ${me.name || "officer"}`, checked_at: new Date().toISOString(),
@@ -131,7 +146,8 @@ function TreatRequest() {
     if (!req) return;
     setMsg(null);
     const why = !mySig ? "Your signature is missing. Add it in My Account › Signature first."
-      : !allChecked ? "Open and check every attachment first."
+      : !paperRead ? "Open and read the full request first (View the full request)."
+        : !allChecked ? "Open and check every attachment first."
         : !section ? "Choose who you are preparing as."
           : mode === "Transfer" && !bankOk ? "Complete the bank details: account name, 10-digit account number and bank."
             : mode === "Cheque" && (!cheque.no.trim() || !cheque.bank) ? "Type the cheque number and choose the bank."
@@ -203,12 +219,13 @@ function TreatRequest() {
             <div className="v4-label">Amount</div>
             <div className="v4-amount-big">{nairaExact(amount)}</div>
             <span className="v4-help" style={{ fontSize: 12.5 }}>{nairaInWords(amount)}</span>
-            <div className="v4-btns"><Link className="v4-btn v4-btn-secondary" href={`/requests/${req.id}`}><Icon name="file" />Full request</Link></div>
+            <div className="v4-btns"><button type="button" className={`v4-btn ${paperRead ? "v4-btn-secondary" : "v4-btn-primary"}`} onClick={() => setPaperOpen(true)}><Icon name="eye" />{paperRead ? "View the full request again" : "View the full request"}</button><Link className="v4-btn v4-btn-ghost" href={`/requests/${req.id}`}><Icon name="file" />Request page</Link></div>
           </div>
         </div>
       </section>
 
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
+      {mine && papers.ready && !paperRead ? <Notice tone="amber" title="Read the full request first.">Click View the full request. It shows the requester, every approving officer and the Director General, with their signatures and comments. Treat opens after you have read it.</Notice> : null}
       {!mine ? <Notice tone="blue" title={atAccount ? "This request is with another officer." : "This request is no longer at the Account step."}>{atAccount ? `Only ${req.assigned_account_officer_name || "the Account Officer it was sent to"} treats it.` : "Its voucher, if any, is in Payment Vouchers › Voucher Centre."}</Notice> : null}
 
       <section className="v4-card v4-card-pad">
@@ -264,7 +281,7 @@ function TreatRequest() {
             <div className="v4-form-actions">
               <button type="button" className="v4-btn v4-btn-ghost" onClick={() => router.push("/finance/processing")}>Cancel</button>
               <button type="button" className="v4-btn v4-btn-secondary" disabled={busy} onClick={() => void sendBack()}>Return to requester</button>
-              <button type="button" className="v4-btn v4-btn-primary" disabled={busy} onClick={() => void treat()}><Icon name="fingerprint" />{busy ? "Working…" : "Treat and create voucher"}</button>
+              <button type="button" className="v4-btn v4-btn-primary" disabled={busy || !paperRead} title={paperRead ? undefined : "View the full request first"} onClick={() => void treat()}><Icon name="fingerprint" />{busy ? "Working…" : "Treat and create voucher"}</button>
             </div>
           ) : null}
         </section>
@@ -285,13 +302,15 @@ function TreatRequest() {
             {files.length ? (
               <ul className="v4-files">
                 {files.map((f) => (
-                  <li key={f.id}><span className="v4-fi">{/\.pdf$/i.test(f.file_name) ? "PDF" : "IMG"}</span><span className="v4-ft"><strong>{f.file_name}</strong><span>{f.file_size ? `${Math.ceil(f.file_size / 1024)} KB` : ""}{checked.has(f.id) ? ", checked by you" : ", not checked yet"}</span></span><button type="button" className="v4-btn v4-btn-ghost" onClick={() => void checkFile(f)}>{checked.has(f.id) ? "View" : "Open & check"}</button></li>
+                  <li key={f.id}><span className="v4-fi">{(f.file_name.split(".").pop() || "FILE").toUpperCase().slice(0, 4)}</span><span className="v4-ft"><strong>{f.file_name}</strong><span>{f.file_size ? `${Math.ceil(f.file_size / 1024)} KB` : ""}{checked.has(f.id) ? ", checked by you" : ", not checked yet"}</span></span><button type="button" className="v4-btn v4-btn-ghost" onClick={() => viewFile(f)}><Icon name="eye" size="sm" />{checked.has(f.id) || !mine ? "View" : "View & check"}</button></li>
                 ))}
               </ul>
             ) : <p className="v4-help" style={{ margin: 0 }}>No attachment.</p>}
           </section>
         </aside>
       </div>
+      <FileViewer file={viewing} onClose={() => setViewing(null)} onViewed={(f) => void markChecked(f.path)} canDownload={downloadPower || (!!viewing?.uploadedBy && viewing.uploadedBy === me.userId)} viewer={{ id: me.userId, name: me.name || "", role: "Account Officer" }} />
+      <PaperViewer paper={paperOpen ? { kind: "request", id: req.id, label: `${req.request_no || "Request"}, full request` } : null} onClose={() => setPaperOpen(false)} onViewed={(_k, rid) => papers.mark(rid)} viewerName={me.name || null} />
     </V4Page>
   );
 }

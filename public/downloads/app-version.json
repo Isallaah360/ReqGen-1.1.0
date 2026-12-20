@@ -1,23 +1,24 @@
 {
-    "version":  "4.2.2",
-    "build":  14,
+    "version":  "4.3.0",
+    "build":  15,
     "apk":  "/downloads/ReqGen.apk",
-    "size":  "6.7 MB",
-    "date":  "27 Nov 2026",
-    "sha256":  "5FDB 39A8 F0C4 EFD6 F235 B6C8 8777 A956 6513 9EA7 1C5F 15A4 4CCD B630 91F3 A828",
+    "size":  "4.4 MB",
+    "date":  "20 Dec 2026",
+    "sha256":  "A640 FBF2 3C4A 3A25 14A0 95AE D286 6252 3A7A 9E42 92F0 4F25 BF95 1C69 4506 F0C0",
     "new":  [
-                "Direct messages print on their own one-page paper: you, the people it went to, and their answers with signatures.",
-                "Links in messages open when you tap them.",
-                "More: every page you can open, as app icons, with a search.",
-                "Glass Dock now has light and dark too."
+                "Attachments open inside ReqGen: pictures, PDF, Word, Excel, PowerPoint and text. Approving officers view only.",
+                "Read the full request (or voucher) before you treat, generate, check, sign or pay it.",
+                "Create voucher straight from a treated request.",
+                "Quick updates: new screens arrive without a reinstall.",
+                "Codes and notices also come on WhatsApp."
             ],
     "fixed":  [
-                  "Signatures print as ink only, without the paper background.",
-                  "Every name on a paper now has its signature."
+                  "The tabs at the bottom stay on every page.",
+                  "File names show in full on phones."
               ],
     "better":  [
-                   "Every app icon has its own picture.",
-                   "Sign out is a clear red bar.",
-                   "If something goes wrong, a report with a picture of the screen goes to the Super Admin at once."
+                   "One look in IET blue and gold, in light or dark.",
+                   "Each page shows where you are.",
+                   "The phone\u0027s own font: sharper text and a smaller app."
                ]
 }

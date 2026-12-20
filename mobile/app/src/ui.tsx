@@ -1,5 +1,6 @@
 import { linkParts } from "./lib/directLetter";
 import { Fragment, createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Camera, ChevronLeft, ChevronRight, CloudOff, RefreshCw, CircleCheck, CircleAlert, FolderOpen, Info } from "lucide-react";
 import { buzz, exitApp, onBack } from "./lib/native";
 import { initials, clock } from "./lib/text";
@@ -29,8 +30,13 @@ const NavCtx = createContext<Nav>({ push: () => undefined, pop: () => undefined,
 export const useNav = () => useContext(NavCtx);
 let entryId = 0;
 
-export function Stack({ root }: { root: ReactNode }) {
+// 4.3.0 (BAS-1218): each page knows how deep it is, so its header can show "where you are".
+const DepthCtx = createContext(0);
+const CrumbCtx = createContext<{ titles: { current: string[] }; rootLabel: string }>({ titles: { current: [] }, rootLabel: "" });
+
+export function Stack({ root, chrome, rootLabel = "" }: { root: ReactNode; chrome?: ReactNode; rootLabel?: string }) {
   const [stack, setStack] = useState<Entry[]>([]);
+  const titles = useRef<string[]>([]);
   const nav: Nav = {
     push: useCallback((node: ReactNode) => { buzz.tap(); setStack((s) => [...s, { id: ++entryId, node }]); }, []),
     pop: useCallback(() => setStack((s) => s.slice(0, -1)), []),
@@ -42,14 +48,17 @@ export function Stack({ root }: { root: ReactNode }) {
   useBack(stack.length > 0, nav.pop);
   return (
     <NavCtx.Provider value={nav}>
-      <div className="stack">
-        <div className={`scr${stack.length ? " under" : ""}`} aria-hidden={stack.length > 0 || undefined}>{root}</div>
-        {stack.map((e, i) => (
-          <div key={e.id} className={`scr in${i < stack.length - 1 ? " under" : ""}`} aria-hidden={i < stack.length - 1 || undefined}>
-            <SwipeBack onBack={nav.pop}>{e.node}</SwipeBack>
-          </div>
-        ))}
-      </div>
+      <CrumbCtx.Provider value={{ titles, rootLabel }}>
+        <div className="stack">
+          <div className={`scr${stack.length ? " under" : ""}`} aria-hidden={stack.length > 0 || undefined}>{root}</div>
+          {stack.map((e, i) => (
+            <div key={e.id} className={`scr in${i < stack.length - 1 ? " under" : ""}`} aria-hidden={i < stack.length - 1 || undefined}>
+              <DepthCtx.Provider value={i + 1}><SwipeBack onBack={nav.pop}>{e.node}</SwipeBack></DepthCtx.Provider>
+            </div>
+          ))}
+        </div>
+        {chrome}
+      </CrumbCtx.Provider>
     </NavCtx.Provider>
   );
 }
@@ -71,8 +80,15 @@ function SwipeBack({ children, onBack: back }: { children: ReactNode; onBack: ()
 // ---- headers and body --------------------------------------------------------------------------------
 export function Head({ title }: { title: string }) {
   const { pop } = useNav();
+  const depth = useContext(DepthCtx);
+  const { titles, rootLabel } = useContext(CrumbCtx);
+  titles.current[depth] = title;
+  // "where you are": the tab, then the pages under this one (the last two)
+  const trail = [rootLabel, ...titles.current.slice(1, depth)].filter(Boolean);
+  const where = trail.length > 2 ? trail.slice(-2) : trail;
   return (
     <div className="ah">
+      {depth > 0 && where.length ? <span className="where">{where.join(" › ")}</span> : null}
       <button className="back" type="button" aria-label="Back" onClick={pop}><ChevronLeft size={22} strokeWidth={2.2} /></button>
       <span className="ttl">{title}</span>
     </div>
@@ -160,7 +176,8 @@ export function Sheet({ open, onClose, title, children, label }: { open: boolean
   const y0 = useRef<number | null>(null);
   const [dy, setDy] = useState(0);
   if (!open) return null;
-  return (
+  // 4.3.0: drawn at the top of the page (not inside the screen), so it covers the bottom tabs too
+  return createPortal(
     <>
       <div className="dim" onClick={onClose} aria-hidden="true" />
       <div className="sheet" role="dialog" aria-modal="true" aria-label={label || title} style={dy ? { transform: `translateY(${dy}px)` } : undefined}>
@@ -171,7 +188,8 @@ export function Sheet({ open, onClose, title, children, label }: { open: boolean
         {title ? <h3>{title}</h3> : null}
         {children}
       </div>
-    </>
+    </>,
+    document.body,
   );
 }
 

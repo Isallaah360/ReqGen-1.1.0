@@ -292,8 +292,9 @@ export function Security() {
 // ---- Credits (the free software inside the app) -----------------------------------------------------------
 const CREDITS: Array<[string, string]> = [
   ["React", "MIT"], ["Capacitor", "MIT"], ["Supabase JavaScript client", "MIT"], ["Lucide icons", "ISC"],
-  ["Plus Jakarta Sans font", "SIL Open Font License 1.1"], ["jsPDF", "MIT"], ["html-to-image", "MIT"], ["Vite", "MIT"],
-  ["Capgo Native Biometric", "MPL-2.0"], ["Capacitor File Opener", "MIT"],
+  ["jsPDF", "MIT"], ["html-to-image", "MIT"], ["Vite", "MIT"],
+  ["Capgo Native Biometric", "MPL-2.0"], ["Capgo Capacitor Updater", "MPL-2.0"], ["Capacitor File Opener", "MIT"],
+  ["PDF.js (Mozilla)", "Apache-2.0"], ["docx-preview", "Apache-2.0"], ["read-excel-file", "MIT"], ["JSZip", "MIT"],
 ];
 export function Credits() {
   return (

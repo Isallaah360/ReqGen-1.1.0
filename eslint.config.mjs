@@ -22,6 +22,8 @@ const eslintConfig = defineConfig([
     "mobile/**",
     // 6.0.0: Supabase Edge Functions run on Deno, not in the website build
     "supabase/**",
+    // 6.4.0: the pdf.js reader, copied from node_modules before each build
+    "public/vendor/**",
   ]),
 ]);
 

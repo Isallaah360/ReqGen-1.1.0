@@ -5,6 +5,7 @@ import Image from "next/image";
 import SignatureInk from "@/app/components/ui/SignatureInk";
 import QRCode from "qrcode";
 import { printA4Sheet, useA4Fit } from "@/lib/printA4";
+import { isReviewCopy, tellViewerPaperShown } from "@/lib/v4/paperReview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
@@ -518,6 +519,13 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
 
   useA4Fit(sheetRef, [voucher, printableItems, loading, section]);
   useA4Fit(scheduleRef, [schedule, loading]);
+  // 6.4.0 (A3): opened inside the paper viewer: the paper only, and the viewer is told once it is drawn.
+  useEffect(() => {
+    if (embedded || loading || !voucher || !isReviewCopy()) return;
+    document.documentElement.classList.add("rg-review");
+    const t = window.setTimeout(() => tellViewerPaperShown("voucher", voucherId), 700);
+    return () => window.clearTimeout(t);
+  }, [embedded, loading, voucher, voucherId]);
 
   if (loading && embedded) return <div className="no-print px-3 py-2 text-sm text-slate-600">Preparing voucher…</div>;
 
@@ -869,18 +877,26 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
   return (
     <main className="min-h-screen bg-slate-100 px-4 py-4">
       <style>{`
+        /* 6.4.0 (B6): the voucher is exactly one A4 sheet, so the page has no margin of its own and the
+           sheet is a hair shorter than the paper. Printing it never splits it over two pages. */
         @page {
-          size: A4;
-          margin: 6mm;
+          size: A4 portrait;
+          margin: 0;
         }
 
         @media print {
           html,
           body {
             width: 210mm;
-            min-height: 297mm;
+            margin: 0 !important;
+            padding: 0 !important;
             background: white !important;
           }
+          main { padding: 0 !important; min-height: 0 !important; background: #fff !important; }
+          main > div { max-width: none !important; margin: 0 !important; }
+          .rg-a4-stage { padding: 0 !important; gap: 0 !important; background: #fff !important; }
+          .rg-a4-page { zoom: 1 !important; height: 296.5mm !important; margin: 0 !important; box-shadow: none !important; border-radius: 0 !important; break-inside: avoid; page-break-inside: avoid; break-after: page; page-break-after: always; }
+          .rg-a4-page:last-child { break-after: auto; page-break-after: auto; }
 
           .no-print {
             display: none !important;

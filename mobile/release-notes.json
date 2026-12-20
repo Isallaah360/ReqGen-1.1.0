@@ -1,17 +1,18 @@
 {
   "new": [
-    "Direct messages print on their own one-page paper: you, the people it went to, and their answers with signatures.",
-    "Links in messages open when you tap them.",
-    "More: every page you can open, as app icons, with a search.",
-    "Glass Dock now has light and dark too."
+    "Attachments open inside ReqGen: pictures, PDF, Word, Excel, PowerPoint and text. Approving officers view only.",
+    "Read the full request (or voucher) before you treat, generate, check, sign or pay it.",
+    "Create voucher straight from a treated request.",
+    "Quick updates: new screens arrive without a reinstall.",
+    "Codes and notices also come on WhatsApp."
   ],
   "fixed": [
-    "Signatures print as ink only, without the paper background.",
-    "Every name on a paper now has its signature."
+    "The tabs at the bottom stay on every page.",
+    "File names show in full on phones."
   ],
   "better": [
-    "Every app icon has its own picture.",
-    "Sign out is a clear red bar.",
-    "If something goes wrong, a report with a picture of the screen goes to the Super Admin at once."
+    "One look in IET blue and gold, in light or dark.",
+    "Each page shows where you are.",
+    "The phone's own font: sharper text and a smaller app."
   ]
 }

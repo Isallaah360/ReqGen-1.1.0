@@ -31,8 +31,13 @@ android {
     buildTypes {
         release {
             signingConfig signingConfigs.release
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            // 4.3.0 (BAS-1218): R8 makes the APK smaller (aim: 7 MB or less). The keep rules for every
+            // plugin are in proguard-rules.pro. MAKE_APP.bat builds again without it (-PREQGEN_MINIFY=false)
+            // if this phone's tools cannot shrink, so the build never stops because of it.
+            def shrink = (project.findProperty("REQGEN_MINIFY") ?: "true") == "true"
+            minifyEnabled shrink
+            shrinkResources shrink
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
@@ -57,11 +62,5 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
-}
+// 4.2.2: ReqGen does not use Google (Firebase) services. A google-services.json file left in this folder
+// (for example from another app) is ignored, so it can never stop the build.
