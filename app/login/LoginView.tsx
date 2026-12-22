@@ -42,7 +42,7 @@ function LoginContent({ isConsole }: { isConsole: boolean }) {
   const initialMessage = useMemo(() => {
     if (reason === "2fa-expired") return { tone: "amber" as const, text: "Your 2FA session has ended. Sign in again to continue." };
     if (reason === "signed-out") return { tone: "amber" as const, text: "You were signed out because this account's password, authenticator or passcode was changed. Please sign in again." };
-    if (reason === "session-timeout") return { tone: "amber" as const, text: "For your security you were signed out after 15 minutes without activity." };
+    if (reason === "session-timeout") return { tone: "amber" as const, text: "For your security you were signed out after a while without activity." };
     if (params.get("password_reset") === "success") return { tone: "green" as const, text: "Password reset. Sign in with your new password." };
     if (params.get("password_changed") === "success") return { tone: "green" as const, text: "Password changed. Sign in again with your new password." };
     return null;

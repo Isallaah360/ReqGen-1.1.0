@@ -84,7 +84,7 @@ function ConfirmSheet({ what, purpose, onDone }: { what: string; purpose: "actio
         </div>
       )}
       <div className="row" style={{ justifyContent: "space-between" }}>
-        <button type="button" className="link" disabled={busy} onClick={() => setMode("code")}>Use an SMS code instead</button>
+        <button type="button" className="link" disabled={busy} onClick={() => setMode("code")}>Use the WhatsApp code instead</button>
         <button type="button" className="link" disabled={busy} onClick={() => onDone(false)}>Cancel</button>
       </div>
     </Sheet>
@@ -125,7 +125,7 @@ function CodeSheet({ what, purpose, note, onDone }: { what: string; purpose: "ac
     <Sheet open onClose={() => { if (busy !== "checking") onDone(false); }} title="Enter the 6-digit code">
       {note ? <Note tone="wa">{note}</Note> : null}
       <p className="mu" style={{ fontSize: 14 }}>
-        {busy === "sending" ? "Sending your code by SMS and e-mail…" : sent ? `To ${what}: we sent it ${where}. Either code works.` : `To ${what}, ReqGen sends a code to your phone and e-mail.`}
+        {busy === "sending" ? "Sending your code to WhatsApp…" : sent ? `To ${what}: we sent it ${where}. Either code works.` : `To ${what}, ReqGen sends a code to your WhatsApp.`}
       </p>
       <label className={`otp${bad ? " bad" : ""}`} aria-label="6-digit code">
         {Array.from({ length: 6 }).map((_, i) => <i key={i} className={i === code.length ? "on" : ""}>{code[i] || ""}</i>)}

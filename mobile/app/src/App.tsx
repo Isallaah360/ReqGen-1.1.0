@@ -94,7 +94,7 @@ export default function App() {
     });
   }, []);
 
-  // lock after 15 minutes away; on coming back, check the sign-in is still valid
+  // lock after 60 minutes away; on coming back, check the sign-in is still valid
   useEffect(() => onResume((active) => {
     if (!active) { void touch(); return; }
     void checkSignIn();

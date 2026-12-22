@@ -186,7 +186,7 @@ function AppSettings({ version, build }: { version: string | null; build: number
           <dt>App version</dt><dd>{version ? `${version} (build ${build})` : "…"}</dd>
           <dt>For</dt><dd>Islamic Education Trust</dd>
           <dt>Developed by</dt><dd>Barderian Enterprises</dd>
-          <dt>WhatsApp</dt><dd><a href="https://wa.me/2348031197746">0803 119 7746</a></dd>
+          <dt>WhatsApp</dt><dd><a href="/go/whatsapp" target="_blank" rel="noreferrer">Chat on WhatsApp</a></dd>
           <dt>Email</dt><dd><a href="mailto:info@barderians.com.ng">info@barderians.com.ng</a></dd>
         </dl>
       </div>

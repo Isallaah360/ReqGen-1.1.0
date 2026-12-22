@@ -4,6 +4,7 @@ import { db, office, plainError } from "../../lib/core";
 import { fmtAmount, kb, parseAmount } from "../../lib/files";
 import { day, naira, when } from "../../lib/text";
 import { SECTIONS, isManual, pvAmount, pvChip, receiverOf, pvMode, pvNowWith, pvStage, pvSteps, type ScheduleLine, type Voucher } from "../../lib/vouchers";
+import { payeeKey, payeeName, payeeOk, payeeWire, upperName, type PayeeChoice, type StaffPerson } from "../../lib/payee";
 import { ACCOUNT_COLUMNS, NIGERIAN_BANKS, SUBHEAD_COLUMNS, accountAvailable, accountName, subheadLabel, subheadLeft, type Account, type Subhead } from "../../lib/finance";
 import { printRequest, printVoucher, type Preview } from "../../lib/a4";
 import { usePaperViews } from "../../lib/paper";
@@ -153,7 +154,7 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   const canReissue = stage === "cancelled" && (officer || admin) && !isManual(v);
   const signKind = myCheck ? "check" : myCounter ? "counter" : myAuthorise ? "dg" : null;
   // 6.4.2: the person who receives the money, not always the requester
-  const rcv = receiverOf(v, schedule);
+  const rcv = receiverOf(v, schedule, (items[0] as { requester_name?: string | null } | undefined)?.requester_name);
   const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "-";
   const steps = pvSteps(v);
   const bar = !!signKind || myPay || myResend;
@@ -318,7 +319,6 @@ type Saved = { payee_key: string; payee_name: string | null; account_name: strin
 type Line = { account_name: string; account_number: string; bank_name: string };
 type Mode = "Transfer" | "Cash" | "Cheque";
 const CAP = 10;
-const payeeKey = (n: string | null | undefined) => String(n || "").toLowerCase().trim().replace(/[^a-z0-9]/g, "");
 const isOfficialReq = (r: Ready) => String(r.request_type || "").toLowerCase() === "official";
 
 export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; preselect?: string }) {
@@ -333,6 +333,10 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
       c.from("payment_voucher_counter_signatories").select("full_name,signatory_type,is_active").eq("is_active", true).order("full_name"),
     ]);
     if (r.error) throw new Error(r.error.message);
+    // 6.4.4: staff who can be chosen as the payee
+    const [pp, dd] = await Promise.all([c.from("profiles").select("id,full_name,dept_id,is_active").order("full_name"), c.from("departments").select("id,name")]);
+    const staff = ((pp.data || []) as Array<StaffPerson & { is_active?: boolean | null }>).filter((x) => x.is_active !== false && (x.full_name || "").trim());
+    const depts = new Map(((dd.data || []) as Array<{ id: string; name: string }>).map((x) => [String(x.name || "").trim().toLowerCase(), x.id]));
     let reissue: { voucher_no?: string; items: string[]; section?: string; counter?: string; narration?: string; mode?: string } | null = null;
     if (reissueOf) {
       const [v, it] = await Promise.all([c.rpc("reqgen_pv_record", { p_voucher_id: reissueOf }), c.rpc("get_payment_voucher_items", { p_voucher_id: reissueOf })]);
@@ -341,6 +345,7 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
     }
     return {
       ready: (r.data || []) as Ready[], saved: new Map(((s.data || []) as Saved[]).map((x) => [x.payee_key, x])),
+      staff, depts,
       counters: ((cs.data || []) as Array<{ full_name: string; signatory_type: string | null }>).filter((x) => !x.signatory_type || /counter/i.test(x.signatory_type)).map((x) => x.full_name), reissue,
     };
   }, [reissueOf]);
@@ -350,7 +355,8 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
   const [mode, setMode] = useState<Mode>("Transfer");
   const [lines, setLines] = useState<Record<string, Line>>({});
   const [counter, setCounter] = useState("");
-  const [cashPayee, setCashPayee] = useState("");
+  // 6.4.4: the payee Account chooses for each requester (the requester by default)
+  const [choice, setChoice] = useState<Record<string, PayeeChoice>>({});
   const [cheque, setCheque] = useState({ no: "", date: todayIso(), bank: "" });
   const [narration, setNarration] = useState("");
   const { busy, err, setErr, run } = useAction();
@@ -366,15 +372,17 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
   const papers = usePaperViews("request", pick, me.id);
   const unread = chosen.filter((r) => !papers.seen.has(r.id));
   const payees = useMemo(() => {
-    const m = new Map<string, { name: string; ids: string[]; amount: number }>();
-    chosen.forEach((r) => { const k = payeeKey(r.requester_name) || r.id; const p = m.get(k) || { name: String(r.requester_name || "Payee").toUpperCase(), ids: [], amount: 0 }; p.ids.push(r.id); p.amount += Number(r.amount || 0); m.set(k, p); });
+    const m = new Map<string, { name: string; dept: string | null; ids: string[]; amount: number }>();
+    chosen.forEach((r) => { const k = payeeKey(r.requester_name) || r.id; const p = m.get(k) || { name: String(r.requester_name || "Payee").toUpperCase(), dept: (r as Ready & { dept_name?: string | null }).dept_name || null, ids: [], amount: 0 }; p.ids.push(r.id); p.amount += Number(r.amount || 0); m.set(k, p); });
     return [...m.entries()];
   }, [chosen]);
   const many = payees.length > 1;
   const effMode: Mode = many ? "Transfer" : mode;
   const sec = section || data?.reissue?.section || "";
   const ctr = counter || data?.reissue?.counter || "";
-  const line = (k: string, name: string): Line => lines[k] || (data?.saved.get(k) ? { account_name: data.saved.get(k)!.account_name, account_number: data.saved.get(k)!.account_number, bank_name: data.saved.get(k)!.bank_name } : { account_name: name, account_number: "", bank_name: "" });
+  const who = (k: string, requester: string) => payeeName(choice[k], requester);
+  const lk = (k: string, name: string) => `${k}|${payeeKey(who(k, name))}`;
+  const line = (k: string, name: string): Line => { const sv = data?.saved.get(payeeKey(who(k, name))); return lines[lk(k, name)] || (sv ? { account_name: sv.account_name, account_number: sv.account_number, bank_name: sv.bank_name } : { account_name: who(k, name), account_number: "", bank_name: "" }); };
   const lineOk = (l: Line) => l.account_name.trim().length > 1 && l.account_number.replace(/\D/g, "").length === 10 && l.bank_name.trim().length > 1;
 
   function toggle(r: Ready) {
@@ -389,15 +397,17 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
     if (!chosen.length) { setErr("Tick at least one request."); return; }
     if (!sec) { setErr("Choose who you are preparing as."); return; }
     if (!ctr) { setErr("Choose the Counter Signer."); return; }
+    const badPayee = payees.filter(([k]) => !payeeOk(choice[k])).map(([, p]) => p.name);
+    if (badPayee.length) { setErr(`Choose the payee, or type the full name of the person outside IET, for: ${badPayee.join(", ")}.`); return; }
     if (unread.length) { setErr(`Open and read the full request first: ${unread.map((r) => r.request_no).join(", ")}.`); return; }
     if (effMode === "Transfer") { const bad = payees.filter(([k, p]) => !lineOk(line(k, p.name))).map(([, p]) => p.name); if (bad.length) { setErr(`Complete the bank details (account name, 10-digit number, bank) for: ${bad.join(", ")}.`); return; } }
     if (effMode === "Cheque" && (!cheque.no.trim() || !cheque.bank)) { setErr("Type the cheque number and choose the bank."); return; }
-    const schedule = effMode === "Transfer" ? payees.map(([k, p]) => { const l = line(k, p.name); return { payee_name: p.name, account_name: l.account_name.trim().toUpperCase(), account_number: l.account_number.replace(/\D/g, ""), bank_name: l.bank_name.trim(), request_ids: p.ids }; }) : [];
+    const schedule = payees.map(([k, p]) => { const l = line(k, p.name); return { ...payeeWire(choice[k], p.name), ...(effMode === "Transfer" ? { account_name: l.account_name.trim().toUpperCase(), account_number: l.account_number.replace(/\D/g, ""), bank_name: l.bank_name.trim() } : {}), request_ids: p.ids }; });
     let made: { voucher_id?: string; voucher_no?: string } | null = null;
     void run("prepare and send this voucher", async () => {
       made = parsed<{ voucher_id?: string; voucher_no?: string }>(await call("reqgen_pv_generate", {
         p_request_ids: pick, p_mode: effMode, p_preparing_as: sec, p_counter_signer: ctr, p_schedule: schedule,
-        p_cash_payee: effMode === "Cash" ? (cashPayee.trim() || payees[0]?.[1].name || null) : null,
+        p_cash_payee: effMode === "Cash" ? (payees[0] ? who(payees[0][0], payees[0][1].name) : null) : null,
         p_cheque_no: effMode === "Cheque" ? cheque.no.trim() : null, p_cheque_date: effMode === "Cheque" ? cheque.date || null : null,
         p_cheque_bank: effMode === "Cheque" ? cheque.bank : null, p_narration: (narration || data?.reissue?.narration || "").trim() || null, p_reissue_of: data?.reissue?.voucher_no ? reissueOf : null,
       }));
@@ -433,17 +443,34 @@ export function GenerateVoucher({ reissueOf, preselect }: { reissueOf?: string; 
               ); })}
             </div>
             <label><span className="lbl">Preparing as</span><select className="inp" value={sec} onChange={(e) => setSection(e.target.value)}><option value="">Choose the section</option>{SECTIONS.map((s) => <option key={s} value={s}>Account Officer: {s}</option>)}</select></label>
+            {payees.map(([k, p]) => { const c = choice[k]; const deptId = data?.depts.get(String(p.dept || "").trim().toLowerCase()) || null; const staff = data?.staff || [];
+              const sel = !c || c.kind === "requester" ? "req" : c.kind === "outside" ? "out" : `p:${c.profileId}`;
+              return (
+                <div key={`payee-${k}`}>
+                  <label><span className="lbl">{many ? `Payee for ${p.name}'s request${p.ids.length === 1 ? "" : "s"}` : "Payee (who receives the money)"}</span>
+                    <select className="inp" value={sel} onChange={(e) => { const x = e.target.value; const pr = staff.find((s) => `p:${s.id}` === x);
+                      setChoice((all) => ({ ...all, [k]: x === "req" ? { kind: "requester", profileId: null, name: "" } : x === "out" ? { kind: "outside", profileId: null, name: "" } : { kind: "staff", profileId: pr?.id || null, name: upperName(pr?.full_name) } })); }}>
+                      <option value="req">{p.name} (the requesting officer)</option>
+                      <optgroup label={`Staff of ${p.dept || "the same office"}`}>{staff.filter((s) => deptId && s.dept_id === deptId).map((s) => <option key={s.id} value={`p:${s.id}`}>{upperName(s.full_name)}</option>)}</optgroup>
+                      <optgroup label="Other staff on ReqGen">{staff.filter((s) => !deptId || s.dept_id !== deptId).map((s) => <option key={s.id} value={`p:${s.id}`}>{upperName(s.full_name)}</option>)}</optgroup>
+                      <optgroup label="Not on ReqGen"><option value="out">Someone outside IET (type the name)</option></optgroup>
+                    </select>
+                  </label>
+                  {c?.kind === "outside" ? <label><span className="lbl">Name of the person or vendor outside IET</span><input className="inp" maxLength={120} placeholder="As on their bank account" value={c.name} onChange={(e) => setChoice((all) => ({ ...all, [k]: { kind: "outside", profileId: null, name: e.target.value.toUpperCase() } }))} /></label> : null}
+                  {c && c.kind !== "requester" ? <p className="mu" style={{ fontSize: 13, margin: "4px 0 0" }}>{p.name} stays on the voucher as the requester.</p> : null}
+                </div>
+              ); })}
             <div><span className="lbl">How it is paid</span><Chips label="Mode" value={effMode} onChange={(m) => !many && setMode(m)} items={many ? [{ k: "Transfer", label: "Transfer (several payees)" }] : [{ k: "Transfer", label: "Transfer" }, { k: "Cheque", label: "Cheque" }, { k: "Cash", label: "Cash" }]} /></div>
-            {effMode === "Transfer" ? payees.map(([k, p]) => { const l = line(k, p.name); const set = (patch: Partial<Line>) => setLines((all) => ({ ...all, [k]: { ...l, ...patch } })); return (
+            {effMode === "Transfer" ? payees.map(([k, p]) => { const l = line(k, p.name); const set = (patch: Partial<Line>) => setLines((all) => ({ ...all, [lk(k, p.name)]: { ...l, ...patch } })); return (
               <div className="card" key={k}>
-                <div className="row"><b>{p.name}</b><span className="amt">{naira(p.amount)}</span></div>
+                <div className="row"><b>{who(k, p.name)}</b><span className="amt">{naira(p.amount)}</span></div>
                 <label><span className="lbl">Account name</span><input className="inp" value={l.account_name} onChange={(e) => set({ account_name: e.target.value })} /></label>
                 <label><span className="lbl">Account number (10 digits)</span><input className="inp" inputMode="numeric" maxLength={10} value={l.account_number} onChange={(e) => set({ account_number: e.target.value.replace(/\D/g, "") })} /></label>
                 <label><span className="lbl">Bank</span><input className="inp" list="rg-banks" value={l.bank_name} onChange={(e) => set({ bank_name: e.target.value })} /></label>
               </div>
             ); }) : null}
             <datalist id="rg-banks">{NIGERIAN_BANKS.map((b) => <option key={b} value={b} />)}</datalist>
-            {effMode === "Cash" ? <label><span className="lbl">Paid in cash to</span><input className="inp" value={cashPayee} placeholder={payees[0]?.[1].name} onChange={(e) => setCashPayee(e.target.value)} /></label> : null}
+            {effMode === "Cash" && payees[0] ? <p className="mu" style={{ margin: 0 }}>Paid in cash to <b>{who(payees[0][0], payees[0][1].name)}</b>, who signs Received By.</p> : null}
             {effMode === "Cheque" ? (<>
               <label><span className="lbl">Cheque number</span><input className="inp" value={cheque.no} onChange={(e) => setCheque({ ...cheque, no: e.target.value })} /></label>
               <label><span className="lbl">Cheque date</span><input className="inp" type="date" value={cheque.date} onChange={(e) => setCheque({ ...cheque, date: e.target.value })} /></label>

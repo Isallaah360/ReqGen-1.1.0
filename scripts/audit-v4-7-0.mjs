@@ -57,7 +57,7 @@ check("App version 2.0.0, build 4 or later", /REQGEN_VERSION_NAME=[2-9]\.\d+\.\d
 const appSrc = walk("mobile/app/src").filter((f) => /\.(tsx?|css)$/.test(f)).map(read).join("\n");
 // 6.0.0 (app 4.0.0): confirmed with the fingerprint or PIN (device pass); the SMS code is the back-up, from the database program reqgen-code
 check("App: every send and decision is confirmed (fingerprint, PIN or code), with the safety net", appSrc.includes('askCode("send this request")') && appSrc.includes("REQGEN_CODE_REQUIRED") && appSrc.includes("reqgen_app_action_pass") && appSrc.includes('"reqgen-code"'));
-check("App: PIN kept only as a SHA-256 fingerprint, locks after 15 minutes", appSrc.includes('crypto.subtle.digest("SHA-256"') && appSrc.includes("15 * 60 * 1000"));
+check("App: PIN kept only as a SHA-256 fingerprint, locks after 60 minutes (6.4.4, the owner's choice)", appSrc.includes('crypto.subtle.digest("SHA-256"') && appSrc.includes("60 * 60 * 1000"));
 check("App: sign-out removes the saved lists of that person", appSrc.includes('k.startsWith("rg:c:")'));
 // 6.1.0: subhead figures appear only on the office screens (Finance, Payment Vouchers, Reports), which the
 // position rules open only to positions that may see them, and on the older-request subhead sheet, which is
@@ -93,6 +93,7 @@ for (const f of client) {
     if (f.endsWith(`lib${path.sep}whatsapp.ts`) && h === "graph.facebook.com") continue; // 6.4.0: server only (import "server-only"): WhatsApp goes out from our server
     if (f.endsWith(`lib${path.sep}native.ts`) && h === "play.google.com") continue; // 4.2.2: ReqGen's own Play Store page, opened only when tapped, never loaded
     if (f.endsWith(`lib${path.sep}credits.ts`) && /github\.com$|npmjs\.com$/.test(h)) continue; // credit links, never loaded
+    if (f.endsWith(`v4${path.sep}AppFrame.tsx`) && /(^|\.)(x\.com|linkedin\.com|facebook\.com|instagram\.com|tiktok\.com|t\.me)$/.test(h)) continue; // 6.4.4: the developer's social links in the footer, opened only when tapped, never loaded
     outside.push(`${f}: ${h}`);
   }
 }

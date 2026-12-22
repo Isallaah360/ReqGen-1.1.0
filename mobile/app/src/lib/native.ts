@@ -23,7 +23,7 @@ export function paintStatusBar(dark: boolean) {
   void StatusBar.setBackgroundColor({ color: bg }).catch(() => null);
 }
 
-// ---- App PIN (6 numbers) and the 15-minute lock ------------------------------------------------------------
+// ---- App PIN (6 numbers) and the 60-minute lock ------------------------------------------------------------
 // 4.3.0 (security): the PIN is kept only as a salted, slow fingerprint (PBKDF2-SHA-256, 210,000 rounds, a random
 // salt for this phone), so a copy of the phone's storage cannot be tried quickly. Five wrong PINs ask for the
 // password again (Unlock) or the code (Confirm). A PIN kept the old way is checked once and moved to the new way.
@@ -61,7 +61,7 @@ export const pin = {
     return true;
   },
 };
-const LOCK_AFTER = 15 * 60 * 1000;
+const LOCK_AFTER = 60 * 60 * 1000; // 6.4.4: 60 minutes, as on the website
 export async function touch() { await store.set("rg:active", Date.now()); }
 export async function lockDue() { return Date.now() - (await store.get<number>("rg:active", 0)) > LOCK_AFTER; }
 

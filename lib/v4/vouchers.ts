@@ -90,23 +90,20 @@ export function pvSteps(v: Voucher) {
 }
 
 /**
- * 6.4.2: who actually RECEIVES the money. A voucher keeps the requester's name in payee_name, but the
- * money may go to someone else: the account name of a one-payee transfer, or the "Cash paid to" name.
- * Every voucher screen and print uses this, so the Payee line and "Received by" show the receiver,
- * and "Requested by" shows the requester when they are different people.
+ * 6.4.4: the payee on a voucher is the person Account chose when the voucher was made (payee_name; for
+ * cash, "Cash paid to"). It is never guessed from the bank account name. "Requested by" shows the
+ * requester (from the voucher's requests) when that is a different person.
  */
 export function receiverOf(
-  v: { payee_name?: string | null; cash_payee_name?: string | null; transfer_account_name?: string | null; disbursement_mode?: string | null; payee_count?: number | null },
-  schedule?: Array<{ account_name?: string | null }> | null,
+  v: { payee_name?: string | null; cash_payee_name?: string | null; disbursement_mode?: string | null; payee_count?: number | null },
+  _schedule?: unknown,
+  requesterName?: string | null,
 ): { name: string; requester: string; differs: boolean } {
   const up = (s?: string | null) => String(s || "").trim().replace(/\s+/g, " ").toUpperCase();
   const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const requester = up(v.payee_name);
-  const lines = schedule || [];
-  if (Number(v.payee_count || 1) > 1 || lines.length > 1) return { name: requester, requester, differs: false };
-  const mode = String(v.disbursement_mode || "").toLowerCase();
-  const name = mode === "cash" ? up(v.cash_payee_name) || requester
-    : mode === "transfer" ? up(lines[0]?.account_name) || up(v.transfer_account_name) || requester
-    : requester;
+  const payee = up(v.payee_name);
+  if (Number(v.payee_count || 1) > 1) return { name: payee, requester: "", differs: false };
+  const name = String(v.disbursement_mode || "").toLowerCase() === "cash" ? up(v.cash_payee_name) || payee : payee;
+  const requester = up(requesterName);
   return { name, requester, differs: !!requester && !!name && key(name) !== key(requester) };
 }

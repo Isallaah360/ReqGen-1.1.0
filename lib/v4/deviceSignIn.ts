@@ -136,6 +136,19 @@ export async function fingerprintStepUp() {
   try { if (done.expiresAt) window.localStorage.setItem("reqgen:mfa-window-ends", String(done.expiresAt)); } catch { /* ignore */ }
 }
 
+/**
+ * 6.4.4: confirms one action (approve, sign, create a voucher…) with the fingerprint, in place of
+ * the WhatsApp code. The server writes the same one-time pass the code writes.
+ */
+export async function fingerprintAction() {
+  const opt = await post("/api/auth/webauthn", { action: "action-options" }, true);
+  if (!opt.ok) throw new Error(opt.none ? "No fingerprint is set up on this computer yet. Use the WhatsApp code, or add your fingerprint in My Account, Security." : opt.error || "The fingerprint is not available.");
+  let response;
+  try { response = await startAuthentication({ optionsJSON: opt.options as Parameters<typeof startAuthentication>[0]["optionsJSON"] }); } catch (e) { throw new Error(friendly(e)); }
+  const done = await post("/api/auth/webauthn", { action: "action-verify", response }, true);
+  if (!done.ok) throw new Error(done.error || "The fingerprint did not match.");
+}
+
 /** Adds this device's fingerprint to the signed-in account (needs 2FA done). */
 export async function registerFingerprint() {
   const opt = await post("/api/auth/webauthn", { action: "register-options" }, true);

@@ -206,7 +206,7 @@ function VoucherRecord() {
   const chip = pvChip(v.status);
   const amount = pvAmount(v);
   // 6.4.2: the person who receives the money, not always the requester
-  const rcv = receiverOf(v, schedule);
+  const rcv = receiverOf(v, schedule, items[0]?.requester_name);
   const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "-";
   const lastStepPayee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "Payee";
   const waitingSince = v.updated_at || v.created_at;

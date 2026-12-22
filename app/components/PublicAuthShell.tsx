@@ -25,17 +25,24 @@ export default function PublicAuthShell({
   wide?: boolean;
 }) {
   const { app } = useApp();
+  // 6.4.4 (Ribbon): a wide two-part card. The golden side explains how signing in works; the form has
+  // room to breathe. Wide forms (create account) use the whole card.
   return (
-    <main className="v4-ui v5-auth">
-      {/* 5.0.0 Blueprint 07: the big floating IET logo and the ReqGen name, "Gen" in the theme colour */}
-      <div className="v5-auth-brand">
-        <span className="v5-org">Islamic Education Trust</span>
-        <div className="v5-logo-float"><Image src="/v4/iet-logo.png" alt="Islamic Education Trust logo" width={240} height={240} priority /></div>
-        <h2 className="v5-wordmark" aria-label="ReqGen">Req<span>Gen</span></h2>
-        <p className="v5-tag">Requests, approvals and payment vouchers for the Islamic Education Trust.</p>
-      </div>
-      <div className="v5-auth-side">
-        <section className={`v4-auth-card ${wide ? "v4-wide" : ""}`}>
+    <main className={`v4-ui rb-auth${wide ? " rb-auth-wide" : ""}`}>
+      <div className="rb-auth-card">
+        {!wide ? (
+          <aside className="rb-auth-side">
+            <Image src="/v4/iet-logo.png" alt="Islamic Education Trust logo" width={84} height={84} priority />
+            <h2>ReqGen for the Islamic Education Trust</h2>
+            <p>Raise, approve and track requests and payment vouchers.</p>
+            <ol>
+              <li><b>1</b>Your password, and the 2FAS code once every 12 hours on this device</li>
+              <li><b>2</b>Approve, sign and send with your fingerprint or a WhatsApp code</li>
+              <li><b>3</b>In the app, your fingerprint does it in one touch</li>
+            </ol>
+          </aside>
+        ) : null}
+        <section className={`rb-auth-form v4-auth-card ${wide ? "v4-wide" : ""}`}>
           <h1 className="v4-auth-title">{title}</h1>
           <p className="v4-auth-sub">{subtitle}</p>
           {steps ? (
@@ -44,8 +51,8 @@ export default function PublicAuthShell({
             </div>
           ) : null}
           <div className="v4-auth-form auth-body">{children}</div>
-          {showHomeLink && !app ? <Link href="/" className="v4-back-home"><Icon name="left" size="sm" /> Back to Homepage</Link> : null}
-          {app ? <AppFoot /> : <PublicFoot />}
+          {showHomeLink && !app ? <Link href="/" className="v4-back-home"><Icon name="left" size="sm" /> Back to the home page</Link> : null}
+          {app ? <AppFoot /> : null}
         </section>
       </div>
     </main>
@@ -62,7 +69,7 @@ export function PublicFoot() {
       </div>
       <div className="v4-contact-row">
         <a href="https://barderians.com.ng" target="_blank" rel="noreferrer"><Icon name="info" size="sm" />barderians.com.ng</a>
-        <a href="https://wa.me/2348031197746" target="_blank" rel="noreferrer"><Icon name="phone" size="sm" />WhatsApp 0803 119 7746</a>
+        <a href="/go/whatsapp" target="_blank" rel="noreferrer"><Icon name="message" size="sm" />WhatsApp</a>
         <a href="mailto:info@barderians.com.ng"><Icon name="mail" size="sm" />info@barderians.com.ng</a>
       </div>
       <span>© {new Date().getFullYear()} Islamic Education Trust. All rights reserved. <Link href="/credits">Open-source credits</Link></span>
@@ -78,7 +85,7 @@ export function AppFoot() {
       <div>© {new Date().getFullYear()} Islamic Education Trust</div>
       <div>ReqGen app {version || ""}</div>
       <div>Developed by <b>Barderian Enterprises</b></div>
-      <div><a href="https://wa.me/2348031197746" target="_blank" rel="noreferrer">WhatsApp 0803 119 7746</a>, <a href="mailto:info@barderians.com.ng">info@barderians.com.ng</a></div>
+      <div><a href="/go/whatsapp" target="_blank" rel="noreferrer">WhatsApp</a>, <a href="mailto:info@barderians.com.ng">info@barderians.com.ng</a></div>
     </div>
   );
 }

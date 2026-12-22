@@ -10,12 +10,12 @@ check("Website: the top bar is IET blue, not black, with no colour strip", /\.s6
 check("Website: the footer is dark blue, never black", /\.s6-foot \{[^}]*background: #0E4A66/.test(css));
 check("Website: dark mode is deep IET blue", css.includes('html[data-theme="dark"] .v4-root { --v4-bg: #071E2A;'));
 check("Website: the search text and hint are readable on the blue bar", css.includes(".s6-top .v4-search { background: #0E4A66;") && css.includes(".s6-top .v4-search input { color: #FFFFFF;") && css.includes(".s6-top .v4-search input::placeholder { color: #CFE8F5; opacity: 1; }"));
-check("Website: Royal Blue by default; Glass is set before the first paint and switched from the photo menu", theme.includes('export type LookMode = "royal" | "glass"') && /dataset\.look\s*=/.test(theme) && frame.includes('applyLook(look === "glass" ? "royal" : "glass")'));
+check("Website: one look (6.4.4 Ribbon in IET gold), set before the first paint; Glass retired", /dataset\.look\s*=/.test(theme) && theme.includes("r.dataset.look='royal'") && !frame.includes("applyLook("));
 check("Website: animations stop when the device asks for less motion", css.includes("prefers-reduced-motion: no-preference"));
 check("No purple anywhere in the new look", !/#(7c3aed|8b5cf6|a855f7|9333ea|6d28d9|purple)/i.test(css) && !/purple|violet/i.test(css));
 
 const home = read("app/page.tsx");
-check("Home page: big IET logo, ReqGen under it, sign-in links and the moving strip", home.includes('src="/v4/iet-logo.png"') && home.includes('className="s6-home-name">Req<span>Gen</span>') && home.includes('href="/login"') && home.includes('href="/signup"') && home.includes('className="s6-home-strip"') && home.includes('aria-hidden="true" inert'));
+check("Home page (6.4.4 Ribbon): the IET logo, sign-in links and the moving strip", home.includes('src="/v4/iet-logo.png"') && home.includes('href="/login"') && home.includes('href="/signup"') && home.includes('className="s6-home-strip rb-strip"') && home.includes('aria-hidden="true" inert'));
 check("Home page: IET only, no developer branding", !/Barderian/i.test(home));
 
 const grid = read("mobile/app/src/screens/Offices.tsx"), homeApp = read("mobile/app/src/screens/Home.tsx"), me = read("mobile/app/src/screens/Me.tsx"), appTsx = read("mobile/app/src/App.tsx"), acss = read("mobile/app/src/styles.css");

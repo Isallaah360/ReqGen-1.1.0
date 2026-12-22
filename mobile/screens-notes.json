@@ -27,5 +27,19 @@
     "fixed": [
       "Vouchers show the person who receives the money as the Payee."
     ]
+  },
+  "4.3.4": {
+    "new": [
+      "The DG sees each request at a glance: the subhead, the balance before and after, and similar requests.",
+      "Generate voucher: choose the payee before the voucher is made, including someone outside IET.",
+      "While the DG is away, the Acting for the DG signs payment vouchers for him."
+    ],
+    "better": [
+      "Confirm with your fingerprint, or the WhatsApp code.",
+      "The app locks after 60 minutes away instead of 15."
+    ],
+    "fixed": [
+      "The voucher shows the payee Account chose, with Requested by when it is someone else."
+    ]
   }
 }

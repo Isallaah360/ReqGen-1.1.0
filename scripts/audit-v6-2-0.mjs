@@ -8,14 +8,14 @@ const frame = read("app/components/v4/AppFrame.tsx");
 const shell = read("app/components/GovernmentAppShell.tsx");
 const css = read("app/v4/v6-site.css");
 const layout = read("app/layout.tsx");
-check("Website: signed-in pages use the new frame (top bar, menu, page, footer)", ["s6-site", "s6-top", "s6-menu", "s6-page", "<SiteFooter"].every((k) => frame.includes(k)));
+check("Website: signed-in pages use the frame (6.4.4 Ribbon: side menu, top bar, page, footer)", ["s6-site", "s6-top", "s6-menu", "s6-page", "rb-side", "rb-foot", "export function SiteFooter"].every((k) => frame.includes(k)));
 check("Website: the old left menu, phone tab bar and pointer glow are gone", !/PhoneTabBar|PointerGlow|v4-drawer|MeSheet/.test(frame));
 check("Website: sign-in and other public pages use the same plain frame", shell.includes("function PublicFrame") && shell.includes("s6-public"));
 check("Website: the new look loads last, after the older skins", layout.indexOf("v6-site.css") > layout.indexOf("v5-skin.css") && layout.indexOf("v5-skin.css") > -1);
 check("Website: colours come from the IET logo (no purple)", ["#31A8E0", "#F9A11F", "#F47824", "#EF3F27"].every((c) => css.toUpperCase().includes(c)) && !/#(8b5cf6|7c3aed|a855f7|6d28d9|9333ea)/i.test(css));
 check("Website: no sideways scroll on phones (long buttons wrap)", /white-space:\s*normal/.test(css));
 const siteFooter = frame.slice(frame.indexOf("export function SiteFooter"));
-check("Website: IET brand for staff; Barderian only as developer, in the footer", siteFooter.includes("Developed by Barderian Enterprises") && frame.includes("<small>Islamic Education Trust, Request and Payment System</small>") && !shell.includes("Barderian"));
+check("Website: IET brand for staff; Barderian only as developer, in the footer", siteFooter.includes("Developed by Barderian Enterprises") && frame.includes("<small>Islamic Education Trust</small>") && !shell.includes("Barderian"));
 
 const a4 = read("mobile/app/src/lib/a4.ts");
 check("App: the A4 papers follow the website's IET print templates", ["SUB-HEAD:", "Request for Fund", "ALLOCATION B/D:", "Payment Voucher", "Amount in Words", "Disbursement Details", "Certification / Approval / Receipt", "Building Bridges"].every((k) => a4.includes(k)));

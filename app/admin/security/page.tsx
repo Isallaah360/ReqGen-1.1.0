@@ -32,7 +32,7 @@ export default function SecurityCentrePage() {
       supabase.rpc("reqgen_admin_people"),
     ]);
     setError(r.error?.message || a.error?.message || null);
-    const row = (r.data || { stay_hours: 12, idle_minutes: 15, passcode_tries: 5, twofa_scope: "everyone", updated_at: null, updated_by_label: null }) as Rules;
+    const row = (r.data || { stay_hours: 12, idle_minutes: 60, passcode_tries: 5, twofa_scope: "everyone", updated_at: null, updated_by_label: null }) as Rules;
     setRules(row); setDraft(row);
     setItems((a.data || []) as Attention[]);
     const sys = ((people.data || []) as Array<{ system_account: string | null; has_2fa: boolean }>).filter((p) => p.system_account);
@@ -77,7 +77,7 @@ export default function SecurityCentrePage() {
             <>
               <div className="v4-form-grid">
                 <div className="v4-field"><span className="v4-flabel">Stay signed in for</span><Select ariaLabel="Stay signed in for" value={String(draft.stay_hours)} onChange={(v) => setDraft({ ...draft, stay_hours: Number(v) })} options={[{ value: "12", label: "12 hours, then sign in again" }, { value: "8", label: "8 hours, then sign in again" }]} /></div>
-                <div className="v4-field"><span className="v4-flabel">Sign out after no activity</span><Select ariaLabel="Sign out after no activity" value={String(draft.idle_minutes)} onChange={(v) => setDraft({ ...draft, idle_minutes: Number(v) })} options={[10, 15, 20, 30].map((m) => ({ value: String(m), label: `${m} minutes` }))} /></div>
+                <div className="v4-field"><span className="v4-flabel">Sign out after no activity</span><Select ariaLabel="Sign out after no activity" value={String(draft.idle_minutes)} onChange={(v) => setDraft({ ...draft, idle_minutes: Number(v) })} options={[10, 15, 20, 30, 60].map((m) => ({ value: String(m), label: `${m} minutes` }))} /></div>
                 <div className="v4-field"><span className="v4-flabel">Passcode length</span><span className="v4-locked"><Icon name="lock" size="sm" />6 digits</span><span className="v4-help">Easy ones (123456, 000000, birthdays) are refused.</span></div>
                 <div className="v4-field"><span className="v4-flabel">Wrong passcode tries</span><Select ariaLabel="Wrong passcode tries" value={String(draft.passcode_tries)} onChange={(v) => setDraft({ ...draft, passcode_tries: Number(v) })} options={[{ value: "5", label: "5: then the passcode is removed from that device" }, { value: "3", label: "3: then the passcode is removed from that device" }]} /></div>
                 <div className="v4-field v4-span-2"><span className="v4-flabel">Who must use 2FA</span><span className="v4-locked"><Icon name="lock" size="sm" />Everyone (Build Reference §10)</span></div>

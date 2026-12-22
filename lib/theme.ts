@@ -60,13 +60,15 @@ export function applyAccent(accent: AccentMode) {
 export type LookMode = "royal" | "glass";
 export const LOOK_STORAGE_KEY = "reqgen-look";
 export function readLook(): LookMode {
-  try { return window.localStorage.getItem(LOOK_STORAGE_KEY) === "glass" ? "glass" : "royal"; } catch { return "royal"; }
+  // 6.4.4: one look only (Ribbon in IET gold); the Glass look is retired.
+  return "royal";
 }
 export function applyLook(look: LookMode) {
-  document.documentElement.dataset.look = look;
+  void look;
+  document.documentElement.dataset.look = "royal";
   try { window.localStorage.setItem(LOOK_STORAGE_KEY, look); } catch { /* private mode */ }
   window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: { look } }));
 }
 
 /** Runs in <head> before first paint, so dark mode never flashes white. */
-export const THEME_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem('${THEME_STORAGE_KEY}')||'system';var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';var a=localStorage.getItem('${ACCENT_STORAGE_KEY}');r.dataset.accent=(a==='gold'||a==='iet')?'gold':'sand';r.dataset.look=localStorage.getItem('${LOOK_STORAGE_KEY}')==='glass'?'glass':'royal';}catch(e){document.documentElement.dataset.accent='sand';document.documentElement.dataset.look='royal';}})();`;
+export const THEME_BOOT_SCRIPT = `(function(){try{var m=localStorage.getItem('${THEME_STORAGE_KEY}')||'system';var d=m==='dark'||(m==='system'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);var r=document.documentElement;r.dataset.theme=d?'dark':'light';r.style.colorScheme=d?'dark':'light';var a=localStorage.getItem('${ACCENT_STORAGE_KEY}');r.dataset.accent=(a==='gold'||a==='iet')?'gold':'sand';r.dataset.look='royal';}catch(e){document.documentElement.dataset.accent='sand';document.documentElement.dataset.look='royal';}})();`;

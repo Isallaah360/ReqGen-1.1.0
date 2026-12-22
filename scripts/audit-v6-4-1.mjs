@@ -6,7 +6,7 @@ let failures = 0;
 const check = (label, ok) => { console.log(`${ok ? "PASS" : "FAIL"}  ${label}`); if (!ok) failures += 1; };
 
 const pkg = JSON.parse(read("package.json"));
-check("Website 6.4.x; app APK still 4.3.0 (build 15); screens 4.3.x", /^6\.4\.[123]$/.test(pkg.version) && read("lib/version.ts").includes(`REQGEN_SEMVER = "${pkg.version}"`) && /REQGEN_VERSION_NAME=4\.3\.0/.test(read("mobile/version.properties")) && /REQGEN_SCREENS_VERSION=4\.3\.[123]/.test(read("mobile/version.properties")));
+check("Website 6.4.x; app APK still 4.3.0 (build 15); screens 4.3.x", /^6\.4\.[1-4]$/.test(pkg.version) && read("lib/version.ts").includes(`REQGEN_SEMVER = "${pkg.version}"`) && /REQGEN_VERSION_NAME=4\.3\.0/.test(read("mobile/version.properties")) && /REQGEN_SCREENS_VERSION=4\.3\.[1-4]/.test(read("mobile/version.properties")));
 
 const sql = read("database/v6_4_1_registry_watch.sql");
 check("Database: nothing dropped except its own triggers before re-creating them", !/drop\s+(table|function|policy|column|schema)/i.test(sql) && (sql.match(/drop trigger if exists/g) || []).length === 2);
@@ -43,8 +43,8 @@ check("6.4.2: one receiver rule, word for word the same on the website and in th
 const pvp = read("app/payment-vouchers/[id]/print/VoucherPrintView.tsx");
 check("6.4.2: printed voucher: Payee, Received by and the cash payee are the receiver; Requested by when different", pvp.includes('<LineField label="Payee:" value={receiver.name}') && pvp.includes("voucher.payee_signed_name || receiver.name") && pvp.includes('label="Requested by:"') && !pvp.includes('value={voucher.payee_name || ""}'));
 const a4 = read("mobile/app/src/lib/a4.ts");
-check("6.4.2: the app's printed voucher too", a4.includes("const rcv = receiverOf(v, schedule)") && a4.includes('sbox("Received By", rcv.name') && a4.includes('lf("Requested by:", rcv.requester'));
-check("6.4.2: voucher record, lists and signing confirmations show the receiver", read("app/payment-vouchers/[id]/page.tsx").includes("receiverOf(v, schedule)") && ["app/payment-vouchers/centre/page.tsx", "app/payment-vouchers/pending/page.tsx", "app/payment-vouchers/approved/page.tsx", "app/payment-vouchers/history/page.tsx", "app/payment-vouchers/print-centre/page.tsx", "app/approvals/vouchers/page.tsx"].every((f) => read(f).includes("receiverOf(")) && read("mobile/app/src/screens/office/Vouchers.tsx").includes('to {receiverOf(v).name || "the payee"}'));
+check("6.4.2: the app's printed voucher too", a4.includes("const rcv = receiverOf(v, schedule, items[0]?.requester_name)") && a4.includes('sbox("Received By", rcv.name') && a4.includes('lf("Requested by:", rcv.requester'));
+check("6.4.2: voucher record, lists and signing confirmations show the receiver", read("app/payment-vouchers/[id]/page.tsx").includes("receiverOf(v, schedule, items[0]?.requester_name)") && ["app/payment-vouchers/centre/page.tsx", "app/payment-vouchers/pending/page.tsx", "app/payment-vouchers/approved/page.tsx", "app/payment-vouchers/history/page.tsx", "app/payment-vouchers/print-centre/page.tsx", "app/approvals/vouchers/page.tsx"].every((f) => read(f).includes("receiverOf(")) && read("mobile/app/src/screens/office/Vouchers.tsx").includes('to {receiverOf(v).name || "the payee"}'));
 
 // ---- 6.4.3: the DG is away ----------------------------------------------------------------------------
 const dg = read("database/v6_4_3_dg_away.sql");
@@ -54,6 +54,24 @@ check("6.4.3: the Acting for the DG signs only while the DG is away, as \"(for t
 check("6.4.3: the stand-in must be a DG backup set by the Super Admin (Routing Engine)", dg.includes("b.is_active and b.user_id = s.id and public.reqgen_key(b.stage) = 'dg'"));
 check("6.4.3: website and app show the DG away card and the sign button for the Acting for the DG", read("app/registry/tracking/page.tsx").includes("<DgAwayCard") && read("app/payment-vouchers/[id]/page.tsx").includes("reqgen_am_acting_dg") && read("mobile/app/src/screens/office/Vouchers.tsx").includes("reqgen_am_acting_dg") && read("mobile/app/src/screens/office/Registry.tsx").includes("reqgen_dg_away"));
 check("6.4.3: Registry may send the 'approval required' notice to the new holder, nothing else", read("app/api/notifications/sms/request-event/route.ts").includes('const registryMayTell = event === "approval_pending"'));
+
+// ---- 6.4.4: the payee is chosen before the voucher is made ----------------------------------------------
+const pay = read("database/v6_4_4_voucher_payee.sql"), gen = read("app/payment-vouchers/new/page.tsx"), appGen = read("mobile/app/src/screens/office/Vouchers.tsx");
+check("6.4.4: the payee is never guessed from the bank account name", !/account_name/.test(rWeb.slice(rWeb.indexOf("export function receiverOf"))) && !/account_name/.test(rApp.slice(rApp.indexOf("export function receiverOf"))));
+check("6.4.4: website and app: the requesting officer, another staff member, or someone outside IET", gen.includes("<PayeePicker") && read("app/components/v4/PayeePicker.tsx").includes("Someone outside IET") && appGen.includes("Someone outside IET (type the name)") && read("lib/v4/payee.ts") === read("mobile/app/src/lib/payee.ts"));
+check("6.4.4: the database saves the chosen payee and the bank details under the payee", pay.includes("payee_name = case when v_payees > 1 then v_payees::text || ' PAYEES' else coalesce(v_payee, payee_name) end") && pay.includes("public.normalize_person_name(v_line.payee_name)") && !/drop\s+(table|function|policy)/i.test(pay));
+check("6.4.4: a staff payee must be active; an outside payee needs a name; old screens still pay the requester", pay.includes("coalesce(p.is_active, true)") && pay.includes("length(regexp_replace(coalesce(e->>'payee_name', ''), '[^A-Za-z]', '', 'g')) < 2") && pay.includes("coalesce(p_schedule->0->>'payee_kind', 'requester')"));
+
+// ---- 6.4.4: lighter security, the DG's one-glance approval, Ribbon website, fixes -------------------------
+const p2 = read("database/v6_4_4_part2_security_dg.sql");
+check("6.4.4: the voucher list accepts Account Officers by position (ALLI fix)", pay.includes("reqgen_pv_user_has_role(auth.uid(), array['admin', 'auditor', 'account', 'accounts', 'accountofficer'])"));
+check("6.4.4: idle sign-out 60 minutes; nothing dropped but one check rule replaced at once", p2.includes("check (idle_minutes in (10, 15, 20, 30, 60))") && !/drop\s+(table|function|policy|trigger|column)/i.test(p2) && read("app/components/SessionTimeout.tsx").includes("60 * 60 * 1000"));
+check("6.4.4: confirm with the fingerprint or the WhatsApp code (website and app)", read("app/components/kit/CodeHost.tsx").includes("fingerprintAction") && read("app/api/auth/webauthn/route.ts").includes('action === "action-verify"') && read("app/api/auth/webauthn/route.ts").includes('insert({ user_id: stepUser!.user.id, purpose: "action" })') && read("mobile/app/src/screens/Confirm.tsx").includes("Use the WhatsApp code instead"));
+check("6.4.4: the DG's one-glance summary, website and app; attachments optional for the DG only", p2.includes("function public.reqgen_dg_brief") && read("app/components/requests/RequestDetailsWorkspace.tsx").includes("<DgBrief") && read("app/components/requests/RequestDetailsWorkspace.tsx").includes("!allAttachmentsCheckedByMe && !isDgStage") && read("mobile/app/src/screens/Detail.tsx").includes("<DgSummary"));
+check("6.4.4: Request Tracking shows Direct requests with their receiver; answered ones leave the list", p2.includes("then 'Direct request'") && p2.includes("'Answered', 'Declined'"));
+check("6.4.4: Ribbon website in IET gold; Glass look retired", read("app/layout.tsx").includes('import "./v4/v644-ribbon.css";') && read("app/components/v4/AppFrame.tsx").includes("rb-side") && !read("app/components/v4/AppFrame.tsx").includes("applyLook("));
+const noPhone = ["app/components/v4/AppFrame.tsx", "app/components/PublicAuthShell.tsx", "app/components/v4/PhoneNav.tsx", "mobile/app/src/screens/Me.tsx"].every((f) => !/0803\s?119\s?7746|2348031197746/.test(read(f)));
+check("6.4.4: the developer's phone number is shown nowhere; WhatsApp opens through /go/whatsapp", noPhone && read("app/go/whatsapp/route.ts").includes("wa.me"));
 
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll ReqGen 6.4.1 checks passed.");
 process.exit(failures ? 1 : 0);

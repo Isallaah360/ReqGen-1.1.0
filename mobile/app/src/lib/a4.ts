@@ -231,7 +231,7 @@ export async function printVoucher(v: Voucher, items: PvItem[], schedule: Schedu
   const mode = v.disbursement_mode || "Transfer";
   const one = schedule.length === 1 ? schedule[0] : null;
   // 6.4.2: the person who receives the money, not always the requester
-  const rcv = receiverOf(v, schedule);
+  const rcv = receiverOf(v, schedule, items[0]?.requester_name);
   const disb = mode === "Cheque"
     ? fb("Mode", "Cheque", "q-s4") + fb("Cheque No.", v.cheque_no, "q-s4") + fb("Cheque Date", ukDate(v.cheque_date), "q-s4") + fb("Bank", v.bank_name, "q-s6") + fb("Counter Signed By", v.cheque_counter_signed_by_name, "q-s6")
     : mode === "Cash"

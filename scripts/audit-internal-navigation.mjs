@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 const root=process.cwd(), app=path.join(root,"app"), sourceRoots=[app,path.join(root,"lib")];
 function walk(dir,out=[]){if(!fs.existsSync(dir))return out;for(const name of fs.readdirSync(dir)){const full=path.join(dir,name),st=fs.statSync(full);if(st.isDirectory())walk(full,out);else if(/\.(?:tsx?|jsx?)$/.test(name))out.push(full)}return out}
-const pageFiles=walk(app).filter(f=>f.endsWith(`${path.sep}page.tsx`)||f.endsWith(`${path.sep}page.jsx`));
+const pageFiles=walk(app).filter(f=>f.endsWith(`${path.sep}page.tsx`)||f.endsWith(`${path.sep}page.jsx`)||(f.endsWith(`${path.sep}route.ts`)&&!f.includes(`${path.sep}api${path.sep}`)));
 const routePatterns=pageFiles.map(file=>{let rel=path.relative(app,path.dirname(file)).split(path.sep).filter(Boolean).filter(x=>!/^\(.+\)$/.test(x));const route=`/${rel.join("/")}`||"/";const parts=route==="/"?[]:route.slice(1).split("/");const rx=new RegExp(`^${parts.map(part=>/^\[\[\.\.\./.test(part)?"(?:/.*)?":/^\[\.\.\./.test(part)?"/.*":/^\[.+\]$/.test(part)?"/[^/]+":`/${part.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}`).join("")||"/"}$`);return{route,rx}});
 const refs=[],pattern=/(?:href\s*=\s*|router\.(?:push|replace)\s*\(\s*)(["'`])((?:\\.|(?!\1).)*)\1/gms;
 for(const file of sourceRoots.flatMap((dir)=>walk(dir))){const source=fs.readFileSync(file,"utf8");for(const m of source.matchAll(pattern)){let target=m[2];if(!target.startsWith("/")||target.startsWith("/api/")||target.startsWith("/downloads/"))continue; /* v4.6.11: /downloads holds the APK placed by MAKE_APP.bat */target=target.replace(/\$\{[^}]+\}/g,"__DYNAMIC__").split("?")[0].split("#")[0];refs.push({target,file:path.relative(root,file)})}}

@@ -22,7 +22,7 @@ check("Skeleton shimmer moves with transform only, plain for reduced motion", cs
 check("Optimistic approve and return, undone with a message if refused", read("app/components/requests/RequestDetailsWorkspace.tsx").includes("Your approval was undone."));
 check("Mark as read is undone if the server refuses", read("lib/notifications.ts").includes("Promise<boolean>") && read("app/components/v4/Bell.tsx").includes("Not marked as read"));
 check("No developer sign-in on public pages; hidden /console", read("app/login/LoginView.tsx").includes('systemAccount === "developer" && !isConsole') && fs.existsSync("app/console/page.tsx"));
-check("Footer has the WhatsApp and email contact", read("app/components/PublicAuthShell.tsx").includes("WhatsApp 0803 119 7746"));
+check("Footer has the WhatsApp and email contact (6.4.4: WhatsApp by link, the number never shown)", read("app/components/v4/AppFrame.tsx").includes('href="/go/whatsapp"') && read("app/components/v4/AppFrame.tsx").includes("info@barderians.com.ng") && !read("app/components/PublicAuthShell.tsx").includes("0803 119 7746"));
 check("No purple", !/#7C3AED|#8B5CF6|#4C1D95/i.test(css));
 const vercel = JSON.parse(read("vercel.json"));
 check("Speed: immutable fonts and assets, short cache on public checks", JSON.stringify(vercel.headers).includes("immutable") && JSON.stringify(vercel.headers).includes("s-maxage=60"));

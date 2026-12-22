@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import AppFrame, { SiteFooter } from "@/app/components/v4/AppFrame";
 import { isV4Page } from "@/lib/v4/modules";
+import { applyTheme } from "@/lib/theme";
 
 /**
  * ReqGen 6.2.0: website frame switch (Blueprint 08). Earlier: v4.0.0 app shell switch.
@@ -70,17 +71,38 @@ function ShellSwitch({ children }: { children: React.ReactNode }) {
 
 function PublicFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="s6-site s6-public">
-      <header className="s6-top">
-        <div className="s6-top-in">
-          <Link className="s6-brand" href="/">
-            <Image src="/v4/iet-logo.png" alt="Islamic Education Trust logo" width={44} height={44} priority />
-            <span><b>Req<span>Gen</span></b><small>Islamic Education Trust, Request and Payment System</small></span>
+    <div className="s6-site s6-public rb-public">
+      <div className="rb-ribbon" aria-hidden="true" />
+      <header className="rb-pub-top">
+        <div className="rb-pub-in">
+          <Link className="rb-pub-brand" href="/">
+            <Image src="/v4/iet-logo.png" alt="Islamic Education Trust logo" width={46} height={46} priority />
+            <span><b>Req<i>Gen</i></b><small>Islamic Education Trust, Request and Payment System</small></span>
           </Link>
+          <nav className="rb-pub-nav" aria-label="ReqGen">
+            <Link href="/">Home</Link>
+            <Link href="/docs">How it works</Link>
+            <Link href="/app">Android app</Link>
+            <Link href="/docs#help">Help</Link>
+            <ThemeButton />
+            <Link className="v4-btn v4-btn-primary rb-pub-signin" href="/login">Sign in</Link>
+          </nav>
         </div>
       </header>
       <main className="s6-page s6-public-page">{children}</main>
       <SiteFooter />
     </div>
+  );
+}
+
+/** 6.4.4: light or dark, one tap, remembered on this device. */
+function ThemeButton() {
+  return (
+    <button type="button" className="rb-theme" aria-label="Switch light or dark" onClick={() => {
+      const dark = document.documentElement.dataset.theme === "dark";
+      applyTheme(dark ? "light" : "dark");
+    }}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg>
+    </button>
   );
 }

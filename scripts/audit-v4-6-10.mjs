@@ -46,7 +46,7 @@ check("SQL: ends with the report table and reloads the API", sql.trim().endsWith
 // v4.7.0: the Direct page sends to one or many people from any department (reqgen_direct_send).
 check("Direct page: people from the departments, title, details, money yes/no", direct.includes('rpc("reqgen_direct_people"') && (direct.includes('rpc("reqgen_direct_submit"') || direct.includes('rpc("reqgen_direct_send"')) && /money/i.test(direct));
 check("Direct decision card: forward to DG / someone else, send back, decline; DG approve with fresh 2FA", ["to_dg", "forward", "return", "decline", "approve", "resend"].every((k) => actions.includes(`"${k}"`)) && actions.includes("confirmFresh("));
-check("Direct: the usual decision card and Insight stay hidden on a Direct request", work.includes("{canAct && !isDirect ? (") && work.includes("canAct && !isMyRequest && !isDirect ? <RequestInsight"));
+check("Direct: the usual decision card and Insight stay hidden on a Direct request", work.includes("{canAct && !isDirect && !(isDgStage && briefOk) ? (") && work.includes("canAct && !isMyRequest && !isDirect && !isDgStage ? <RequestInsight") && work.includes("canAct && isDgStage && !isDirect && !optimistic ? <DgBrief"));
 check("Direct: the Account Officer releases it through its own function", fin.includes('rpc("reqgen_direct_act", { p_request_id: req.id, p_action: "release"'));
 check("New request offers the Direct request", newReq.includes('href="/requests/direct"') && read("lib/routeRegistry.ts").includes('"pattern": "/requests/direct"'));
 

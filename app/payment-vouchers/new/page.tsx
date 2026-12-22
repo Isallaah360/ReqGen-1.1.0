@@ -17,6 +17,8 @@ import { useListMotion } from "@/app/components/kit/useListMotion";
 import { toast } from "@/lib/toast";
 import PaperViewer from "@/app/components/v4/PaperViewer";
 import { usePaperViews } from "@/lib/v4/paperReview";
+import PayeePicker from "@/app/components/v4/PayeePicker";
+import { payeeKey, payeeName, payeeOk, payeeWire, type PayeeChoice, type StaffPerson } from "@/lib/v4/payee";
 
 type Ready = { id: string; request_no: string | null; title: string | null; amount: number | null; request_type: string | null; personal_category: string | null; requester_name: string | null; dept_name: string | null; subhead_code: string | null; subhead_name: string | null };
 type Saved = { payee_key: string; payee_name: string | null; account_name: string; account_number: string; bank_name: string };
@@ -24,8 +26,6 @@ type Line = { key: string; payee: string; account_name: string; account_number: 
 type Mode = "Transfer" | "Cash" | "Cheque";
 
 const CAP = 10;
-/** Same rule as public.normalize_person_name: one payee per person, however the name is typed. */
-const payeeKey = (n: string | null | undefined) => String(n || "").toLowerCase().trim().replace(/[^a-z0-9]/g, "");
 const isOfficial = (r: Ready) => String(r.request_type || "").toLowerCase() === "official";
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -57,8 +57,11 @@ function Generate() {
   const [section, setSection] = useState("");
   const [mode, setMode] = useState<Mode>("Transfer");
   const [lines, setLines] = useState<Record<string, Line>>({});
+  // 6.4.4: the payee Account chooses for each requester on the voucher (the requester by default)
+  const [choice, setChoice] = useState<Record<string, PayeeChoice>>({});
+  const [staff, setStaff] = useState<StaffPerson[]>([]);
+  const [depts, setDepts] = useState<Map<string, string>>(new Map());
   const [counter, setCounter] = useState("");
-  const [cashPayee, setCashPayee] = useState("");
   const [cheque, setCheque] = useState({ no: "", date: today(), bank: "" });
   const [narration, setNarration] = useState("");
   const [busy, setBusy] = useState(false);
@@ -67,6 +70,13 @@ function Generate() {
   const [paper, setPaper] = useState<{ id: string; label: string } | null>(null);
 
   const load = useCallback(async () => {
+    void Promise.all([
+      supabase.from("profiles").select("id,full_name,dept_id,is_active").order("full_name"),
+      supabase.from("departments").select("id,name"),
+    ]).then(([p, d]) => {
+      setStaff(((p.data || []) as Array<StaffPerson & { is_active?: boolean | null }>).filter((x) => x.is_active !== false && (x.full_name || "").trim()));
+      setDepts(new Map(((d.data || []) as Array<{ id: string; name: string }>).map((x) => [String(x.name || "").trim().toLowerCase(), x.id])));
+    });
     const [r, b, c, a] = await Promise.all([
       supabase.rpc("get_requests_ready_for_payment_voucher"),
       supabase.from("reqgen_payee_bank_accounts").select("payee_key,payee_name,account_name,account_number,bank_name"),
@@ -118,10 +128,10 @@ function Generate() {
 
   // one payee per person: the Transfer Schedule groups their requests together
   const payees = useMemo(() => {
-    const m = new Map<string, { name: string; ids: string[]; amount: number }>();
+    const m = new Map<string, { name: string; dept: string | null; ids: string[]; amount: number }>();
     chosen.forEach((r) => {
       const k = payeeKey(r.requester_name) || r.id;
-      const p = m.get(k) || { name: String(r.requester_name || "Payee").toUpperCase(), ids: [], amount: 0 };
+      const p = m.get(k) || { name: String(r.requester_name || "Payee").toUpperCase(), dept: r.dept_name || null, ids: [], amount: 0 };
       p.ids.push(r.id); p.amount += Number(r.amount || 0);
       m.set(k, p);
     });
@@ -130,13 +140,18 @@ function Generate() {
   const many = payees.length > 1;
   const effMode: Mode = many ? "Transfer" : mode;
 
+  // the name that goes on the voucher for this requester group, and the bank line kept per chosen payee
+  const who = (k: string, requester: string) => payeeName(choice[k], requester);
+  const lk = (k: string, name: string) => `${k}|${payeeKey(who(k, name))}`;
   const line = (k: string, name: string): Line => {
-    if (lines[k]) return lines[k];
-    const s = saved.get(k);
+    const key = lk(k, name);
+    if (lines[key]) return lines[key];
+    const s = saved.get(payeeKey(who(k, name)));
+    name = who(k, name);
     return s ? { key: k, payee: name, account_name: s.account_name, account_number: s.account_number, bank_name: s.bank_name, saved: true }
       : { key: k, payee: name, account_name: name, account_number: "", bank_name: "", saved: false };
   };
-  const setLine = (k: string, name: string, patch: Partial<Line>) => setLines((all) => ({ ...all, [k]: { ...line(k, name), ...patch, saved: false } }));
+  const setLine = (k: string, name: string, patch: Partial<Line>) => setLines((all) => ({ ...all, [lk(k, name)]: { ...line(k, name), ...patch, saved: false } }));
   const lineOk = (l: Line) => l.account_name.trim().length > 1 && l.account_number.replace(/\D/g, "").length === 10 && l.bank_name.trim().length > 1;
 
   function toggle(r: Ready) {
@@ -156,8 +171,11 @@ function Generate() {
     if (!chosen.length) { setMsg({ tone: "red", text: "Tick at least one request." }); return; }
     if (!section) { setMsg({ tone: "red", text: "Choose who you are preparing as." }); return; }
     if (!counter) { setMsg({ tone: "red", text: "Choose the Counter Signer." }); return; }
+    const badPayee = payees.filter(([k]) => !payeeOk(choice[k])).map(([, p]) => p.name);
+    if (badPayee.length) { setMsg({ tone: "red", text: `Choose the payee, or type the full name of the person outside IET, for: ${badPayee.join(", ")}.` }); return; }
     if (unread.length) { setMsg({ tone: "red", text: `Open and read the full request first: ${unread.map((r) => r.request_no || r.title).join(", ")}.` }); return; }
-    const schedule = effMode === "Transfer" ? payees.map(([k, p]) => { const l = line(k, p.name); return { payee_name: p.name, account_name: l.account_name.trim().toUpperCase(), account_number: l.account_number.replace(/\D/g, ""), bank_name: l.bank_name.trim(), request_ids: p.ids }; }) : [];
+    // 6.4.4: the chosen payee goes with every line (for cash and cheque too: one line, no bank details)
+    const schedule = payees.map(([k, p]) => { const l = line(k, p.name); return { ...payeeWire(choice[k], p.name), ...(effMode === "Transfer" ? { account_name: l.account_name.trim().toUpperCase(), account_number: l.account_number.replace(/\D/g, ""), bank_name: l.bank_name.trim() } : {}), request_ids: p.ids }; });
     if (effMode === "Transfer") {
       const bad = payees.filter(([k, p]) => !lineOk(line(k, p.name))).map(([, p]) => p.name);
       if (bad.length) { setMsg({ tone: "red", text: `Complete the bank details (account name, 10-digit account number, bank) for: ${bad.join(", ")}.` }); return; }
@@ -166,7 +184,7 @@ function Generate() {
     setBusy(true);
     const { data, error } = await supabase.rpc("reqgen_pv_generate", {
       p_request_ids: picked, p_mode: effMode, p_preparing_as: section, p_counter_signer: counter, p_schedule: schedule,
-      p_cash_payee: effMode === "Cash" ? (cashPayee.trim() || payees[0]?.[1].name || null) : null,
+      p_cash_payee: effMode === "Cash" ? (payees[0] ? who(payees[0][0], payees[0][1].name) : null) : null,
       p_cheque_no: effMode === "Cheque" ? cheque.no.trim() : null, p_cheque_date: effMode === "Cheque" ? cheque.date || null : null,
       p_cheque_bank: effMode === "Cheque" ? cheque.bank : null, p_narration: narration.trim() || null, p_reissue_of: reissueNo ? reissueOf : null,
     });
@@ -267,6 +285,11 @@ function Generate() {
           <div className="v4-card-pad">
             <h2 className="v4-h2" style={{ marginBottom: 14 }}>2, Payment details</h2>
             <div className="v4-form-grid">
+              {payees.map(([k, p]) => (
+                <PayeePicker key={k} requester={p.name} deptName={p.dept} deptId={depts.get(String(p.dept || "").trim().toLowerCase()) || null} staff={staff}
+                  label={many ? `Payee for ${p.name}'s request${p.ids.length === 1 ? "" : "s"}` : undefined}
+                  value={choice[k]} onChange={(c) => setChoice((all) => ({ ...all, [k]: c }))} />
+              ))}
               <div className="v4-field v4-span-2">
                 <span className="v4-flabel">Preparing as <span className="v4-req">*</span></span>
                 <Select ariaLabel="Preparing as" value={section} onChange={setSection} placeholder="Choose the section" options={SECTIONS.map((s) => ({ value: s, label: `Account Officer: ${s}` }))} />
@@ -281,8 +304,8 @@ function Generate() {
                 </div>
                 <span className="v4-help">{many ? "More than one payee, so the voucher is paid by bank transfer. Cash and cheque are for one payee only." : "Cash and cheque are for one payee only."}</span>
               </div>
-              {effMode === "Cash" ? (
-                <label className="v4-field v4-span-2"><span className="v4-flabel">Cash paid to</span><input className="v4-input" value={cashPayee} placeholder={payees[0]?.[1].name || "Payee"} onChange={(e) => setCashPayee(e.target.value)} /><span className="v4-help">Leave empty to pay the requester.</span></label>
+              {effMode === "Cash" && payees[0] ? (
+                <div className="v4-field v4-span-2"><span className="v4-flabel">Cash paid to</span><span className="v4-locked">{who(payees[0][0], payees[0][1].name)}</span><span className="v4-help">The payee chosen above collects the cash and signs Received By.</span></div>
               ) : null}
               {effMode === "Cheque" ? (
                 <>
@@ -299,17 +322,18 @@ function Generate() {
             <>
               <div className="v4-card-head" style={{ borderTop: "1px solid var(--line-2)" }}>
                 <h2 className="v4-h3">Transfer schedule, {payees.length} payee{payees.length === 1 ? "" : "s"}</h2>
-                <span className="v4-help">Filled from each person’s saved bank details. Same person twice = one transfer.</span>
+                <span className="v4-help">Filled from each payee’s saved bank details; new details are saved for next time. Same person twice = one transfer.</span>
               </div>
               <div className="v4-table-wrap">
                 <table className="v4-data v4-stack">
-                  <thead><tr><th>Account name</th><th>Bank</th><th>Account no.</th><th className="v4-hide-sm">Requests</th><th className="v4-r">Amount</th><th className="v4-r">Check</th></tr></thead>
+                  <thead><tr><th>Payee</th><th>Account name</th><th>Bank</th><th>Account no.</th><th className="v4-hide-sm">Requests</th><th className="v4-r">Amount</th><th className="v4-r">Check</th></tr></thead>
                   <tbody>
                     {payees.map(([k, p]) => {
                       const l = line(k, p.name);
                       const ok = lineOk(l);
                       return (
                         <tr key={k}>
+                          <td data-label="Payee"><span className="v4-strong">{who(k, p.name)}</span>{choice[k] && choice[k].kind !== "requester" ? <span className="v4-sub">for {p.name}&apos;s request{p.ids.length === 1 ? "" : "s"}</span> : null}</td>
                           <td data-label="Account name"><input className="v4-input" aria-label={`Account name for ${p.name}`} value={l.account_name} onChange={(e) => setLine(k, p.name, { account_name: e.target.value.toUpperCase() })} /></td>
                           <td data-label="Bank" style={{ minWidth: 170 }}><Select size="compact" searchable ariaLabel={`Bank for ${p.name}`} value={l.bank_name} placeholder="Bank" onChange={(v) => setLine(k, p.name, { bank_name: v })} options={[...new Set([...(l.bank_name ? [l.bank_name] : []), ...NIGERIAN_BANKS])].map((b) => ({ value: b, label: b }))} /></td>
                           <td data-label="Account no."><input className="v4-input v4-num" inputMode="numeric" maxLength={10} aria-label={`Account number for ${p.name}`} value={l.account_number} onChange={(e) => setLine(k, p.name, { account_number: e.target.value.replace(/\D/g, "").slice(0, 10) })} /></td>
@@ -319,7 +343,7 @@ function Generate() {
                         </tr>
                       );
                     })}
-                    <tr><td colSpan={4} className="v4-r v4-strong v4-hide-sm">Total to transfer</td><td className="v4-r v4-num v4-strong">{nairaExact(total)}</td><td /></tr>
+                    <tr><td colSpan={5} className="v4-r v4-strong v4-hide-sm">Total to transfer</td><td className="v4-r v4-num v4-strong">{nairaExact(total)}</td><td /></tr>
                   </tbody>
                 </table>
               </div>

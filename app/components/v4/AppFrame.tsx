@@ -11,7 +11,7 @@ import { MODULE_SWITCH_EVENT, SWITCH_PREFIXES, loadModuleSwitches, type ModuleSw
 import { APPROVAL_QUEUE_CHANGED_EVENT, isAwaitingUser, type ApprovalQueueRow } from "@/lib/approvalQueue";
 import { MODULES, ACCOUNT_MODULE, DEVELOPER_MODULE, breadcrumbsFor, moduleForPath, searchablePages } from "@/lib/v4/modules";
 import { storedWindowEnd } from "@/lib/mfaTrust";
-import { THEME_EVENT, applyLook, applyTheme, readLook, readThemeMode, type LookMode, type ThemeMode } from "@/lib/theme";
+import { THEME_EVENT, applyTheme, readThemeMode, type ThemeMode } from "@/lib/theme";
 import { REQGEN_VERSION } from "@/lib/version";
 import { subscribeActivity } from "@/lib/activity";
 import { confirmDialog } from "@/lib/dialog";
@@ -107,10 +107,9 @@ function AvatarMenu({ me, onSignOut }: { me: Identity; onSignOut: () => void }) 
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ThemeMode>("system");
   const ref = useRef<HTMLDivElement>(null);
-  const [look, setLook] = useState<LookMode>("royal");
   useEffect(() => {
-    queueMicrotask(() => { setMode(readThemeMode()); setLook(readLook()); });
-    const onChange = () => { setMode(readThemeMode()); setLook(readLook()); };
+    queueMicrotask(() => { setMode(readThemeMode()); });
+    const onChange = () => { setMode(readThemeMode()); };
     window.addEventListener(THEME_EVENT, onChange);
     return () => window.removeEventListener(THEME_EVENT, onChange);
   }, []);
@@ -136,7 +135,6 @@ function AvatarMenu({ me, onSignOut }: { me: Identity; onSignOut: () => void }) 
           <Link role="menuitem" href="/profile/security" onClick={() => setOpen(false)}><Icon name="lock" />Security &amp; Devices</Link>
           <button role="menuitem" type="button" onClick={() => applyTheme(next)}><Icon name={mode === "dark" ? "moon" : mode === "light" ? "sun" : "monitor"} />Appearance: {THEME_LABEL[mode]}</button>
           {/* 6.3.1: Royal Blue (default) or Glass, kept on this device */}
-          <button role="menuitem" type="button" onClick={() => applyLook(look === "glass" ? "royal" : "glass")}><Icon name="grid" />Look: {look === "glass" ? "Glass" : "Royal Blue"}<small className="s6-look-next">Switch to {look === "glass" ? "Royal Blue" : "Glass"}</small></button>
           <Link role="menuitem" href="/docs" onClick={() => setOpen(false)}><Icon name="help" />Help</Link>
           <button role="menuitem" type="button" className="v4-danger" onClick={() => { setOpen(false); onSignOut(); }}><Icon name="logout" />Sign out</button>
         </div>
@@ -341,76 +339,129 @@ export default function AppFrame({ children }: { children: ReactNode }) {
   const currentSub = [...subTabs].filter((t) => subOn(t.href)).sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <div className="s6-site">
-      <header className="s6-top">
-        <div className="s6-top-in">
-          <Link className="s6-brand" href={isDeveloper ? "/developer" : "/dashboard"}>
-            <Image src={isDeveloper ? "/v4/be-logo.png" : "/v4/iet-logo.png"} alt={isDeveloper ? "Barderian Enterprises logo" : "Islamic Education Trust logo"} width={44} height={44} priority />
-            {isDeveloper
-              ? <span><b>ReqGen Console</b><small>Barderian Enterprises, the developer</small></span>
-              : <span><b>Req<span>Gen</span></b><small>Islamic Education Trust, Request and Payment System</small></span>}
-          </Link>
-          {isDeveloper ? <span className="s6-console-badge">DEVELOPER CONSOLE</span> : null}
-          <Search roleSet={roleSet} />
-          <div className="s6-top-actions">
-            <Bell userId={me?.userId ?? null} pendingApprovalCount={pending} onUnread={setUnread} />
-            <RoleSelect systemAccount={me?.systemAccount} />
-            {me ? <AvatarMenu me={me} onSignOut={() => void signOut()} /> : <span className="v4-avatar" aria-hidden="true">…</span>}
-          </div>
-        </div>
-      </header>
-      <nav className="s6-menu" aria-label="Main menu">
-        <div className="s6-menu-in">
+    <div className="s6-site rb-shell">
+      <aside className="rb-side" aria-label="ReqGen">
+        <Link className="rb-brand" href={isDeveloper ? "/developer" : "/dashboard"}>
+          <Image src={isDeveloper ? "/v4/be-logo.png" : "/v4/iet-logo.png"} alt={isDeveloper ? "Barderian Enterprises logo" : "Islamic Education Trust logo"} width={42} height={42} priority />
+          {isDeveloper ? <span><b>ReqGen Console</b><small>the developer</small></span> : <span><b>Req<i>Gen</i></b><small>Islamic Education Trust</small></span>}
+        </Link>
+        {isDeveloper ? <span className="s6-console-badge">DEVELOPER CONSOLE</span> : null}
+        <nav className="s6-menu rb-menu" aria-label="Main menu">
           {menu.map((m) => {
             const n = countFor(m.key);
             return (
               <Link key={m.key} href={m.href} aria-current={activeKey === m.key ? "page" : undefined}>
-                {m.label}{n > 0 ? <span className="s6-n" aria-label={`${n} waiting`}>{n > 99 ? "99+" : n}</span> : null}
+                <span className="rb-dot" aria-hidden="true" />{m.label}{n > 0 ? <span className="s6-n" aria-label={`${n} waiting`}>{n > 99 ? "99+" : n}</span> : null}
                 {isDeveloper && m.key !== "developer" && isOff({ href: m.href }) ? <span className="s6-off">Off</span> : null}
               </Link>
             );
           })}
+        </nav>
+        <div className="rb-side-foot">
+          <button type="button" className="rb-side-btn" onClick={() => void signOut()}><Icon name="logout" size="sm" />Sign out</button>
         </div>
-      </nav>
-      <LoadBar />
-      <SetupCoach />
-      <main className="s6-page" id="reqgen-main-content" data-still={pathname.startsWith("/audit-centre/logs") || pathname.startsWith("/mfa") ? "" : undefined}>
-        {!isHome ? (
-          <nav className="s6-crumbs" aria-label="You are here" data-home={isHome ? "" : undefined}>
-            {/* v4.6.11, kept in 6.2.0: Back on every page that is not Home */}
-            <button className="s6-back v4-back-btn" type="button" aria-label="Back" onClick={() => { if (window.history.length > 1) router.back(); else router.push(isDeveloper ? "/developer" : "/dashboard"); }}><Icon name="left" size="sm" /><span>Back</span></button>
-            {crumbs.map((c, i) => {
-              const last = i === crumbs.length - 1;
-              return (
-                <span key={`${c.label}-${i}`}>
-                  {i > 0 ? <span className="s6-sep" aria-hidden="true">/</span> : null}
-                  {c.href && !last ? <Link href={c.href}>{c.label}</Link> : <span aria-current={last ? "page" : undefined}>{c.label}</span>}
-                </span>
-              );
-            })}
-          </nav>
-        ) : null}
-        {subTabs.length > 1 && !isHome ? (
-          <nav className="s6-subtabs" aria-label={`${activeModule?.label || "Office"} pages`}>
-            {subTabs.map((t) => <Link key={t.href} href={t.href} aria-current={currentSub === t.href ? "page" : undefined}>{t.title}</Link>)}
-          </nav>
-        ) : null}
-        <div className="s6-content" key={pathname}>{children}</div>
-      </main>
-      <SiteFooter />
+      </aside>
+      <div className="rb-main">
+        <header className="s6-top rb-top">
+          <div className="s6-top-in rb-top-in">
+            <Search roleSet={roleSet} />
+            <Clock />
+            <div className="s6-top-actions">
+              <Bell userId={me?.userId ?? null} pendingApprovalCount={pending} onUnread={setUnread} />
+              <RoleSelect systemAccount={me?.systemAccount} />
+              {me ? <AvatarMenu me={me} onSignOut={() => void signOut()} /> : <span className="v4-avatar" aria-hidden="true">…</span>}
+            </div>
+          </div>
+        </header>
+        <LoadBar />
+        <SetupCoach />
+        <main className="s6-page" id="reqgen-main-content" data-still={pathname.startsWith("/audit-centre/logs") || pathname.startsWith("/mfa") ? "" : undefined}>
+          {!isHome ? (
+            <nav className="s6-crumbs" aria-label="You are here" data-home={isHome ? "" : undefined}>
+              {/* v4.6.11, kept: Back on every page that is not Home */}
+              <button className="s6-back v4-back-btn" type="button" aria-label="Back" onClick={() => { if (window.history.length > 1) router.back(); else router.push(isDeveloper ? "/developer" : "/dashboard"); }}><Icon name="left" size="sm" /><span>Back</span></button>
+              {crumbs.map((c, i) => {
+                const last = i === crumbs.length - 1;
+                return (
+                  <span key={`${c.label}-${i}`}>
+                    {i > 0 ? <span className="s6-sep" aria-hidden="true">/</span> : null}
+                    {c.href && !last ? <Link href={c.href}>{c.label}</Link> : <span aria-current={last ? "page" : undefined}>{c.label}</span>}
+                  </span>
+                );
+              })}
+            </nav>
+          ) : null}
+          {subTabs.length > 1 && !isHome ? (
+            <nav className="s6-subtabs" aria-label={`${activeModule?.label || "Office"} pages`}>
+              {subTabs.map((t) => <Link key={t.href} href={t.href} aria-current={currentSub === t.href ? "page" : undefined}>{t.title}</Link>)}
+            </nav>
+          ) : null}
+          <div className="s6-content" key={pathname}>{children}</div>
+        </main>
+        <footer className="rb-foot">
+          <span>Islamic Education Trust, ReqGen {REQGEN_VERSION}. <Link href="/docs">Help</Link> <Link href="/docs#privacy">Privacy</Link> <Link href="/credits">Credits</Link></span>
+          <span>Developed by Barderian Enterprises</span>
+        </footer>
+      </div>
       <SavedHost />
     </div>
   );
 }
 
-/** 6.2.0: the website footer: IET first; Barderian only as the developer. */
+/** 6.4.4: today's date and time, 12-hour, in the top bar. */
+function Clock() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    tick();
+    const t = window.setInterval(tick, 30_000);
+    return () => window.clearInterval(t);
+  }, []);
+  if (!now) return <span className="rb-clock" aria-hidden="true" />;
+  return <span className="rb-clock">{now.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, {now.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", hour12: true })}</span>;
+}
+
+/**
+ * 6.4.4: the full website footer (home, sign-in and other public pages). IET first; Barderian only as
+ * the developer, with its logo. The developer's phone number is never shown: WhatsApp opens through
+ * ReqGen's own link (/go/whatsapp), which sends the visitor straight to the chat.
+ */
 export function SiteFooter() {
   return (
-    <footer className="s6-foot">
-      <div className="s6-foot-in">
-        <span>Islamic Education Trust, General Headquarters, Minna. ReqGen {REQGEN_VERSION}. <Link href="/docs">Help</Link> <Link href="/docs#privacy">Privacy</Link> <Link href="/app">Android app</Link> <Link href="/credits">Credits</Link></span>
-        <span>Developed by Barderian Enterprises: WhatsApp <a href="https://wa.me/2348031197746" target="_blank" rel="noreferrer">0803 119 7746</a>, <a href="mailto:info@barderians.com.ng">info@barderians.com.ng</a></span>
+    <footer className="rb-site-foot">
+      <div className="rb-ribbon" aria-hidden="true" />
+      <div className="rb-foot-grid">
+        <div className="rb-foot-col">
+          <div className="rb-foot-brand"><Image src="/v4/iet-logo.png" alt="Islamic Education Trust logo" width={52} height={52} /><span><b>Islamic Education Trust</b><small>Building Bridges</small></span></div>
+          <span>General Headquarters, Minna, Niger State.</span>
+          <span className="rb-mut">ReqGen is the IET request and payment system: transparent workflows, accountable approvals and efficient service.</span>
+        </div>
+        <div className="rb-foot-col">
+          <b className="rb-foot-h">REQGEN</b>
+          <Link href="/docs">Help and how-to</Link><Link href="/docs#privacy">Privacy</Link><Link href="/app">Download the Android app</Link><Link href="/whats-new">What&apos;s new in {REQGEN_VERSION}</Link><Link href="/credits">Credits and open-source tools</Link>
+        </div>
+        <div className="rb-foot-col">
+          <b className="rb-foot-h">DEVELOPED BY</b>
+          <div className="rb-foot-brand"><Image src="/v4/be-logo.png" alt="Barderian Enterprises logo" width={46} height={46} className="rb-be" /><span><b>Barderian Enterprises</b><small className="rb-tag">Your Needs, Our Digital Solutions.</small></span></div>
+          <span className="rb-mut">Software development, training, e-commerce and procurement, data services and consultancy.</span>
+          <a className="rb-accent" href="https://barderians.com.ng" target="_blank" rel="noreferrer">Need a system like ReqGen? Talk to us</a>
+        </div>
+        <div className="rb-foot-col">
+          <b className="rb-foot-h">CONTACT THE DEVELOPER</b>
+          <a className="rb-wa" href="/go/whatsapp" target="_blank" rel="noreferrer"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0F8A4F" strokeWidth="2" aria-hidden="true"><path d="M3.5 20.5l1.3-4A8.5 8.5 0 1 1 8 19.6z" /><path d="M9 9.5c.3 1.8 1.7 3.6 3.6 4.4l1.2-1.1 1.9.8-.4 1.6c-3 .2-6.3-2.7-6.7-5.9l1.5-.6.9 1.8z" /></svg>WhatsApp</a>
+          <a href="mailto:info@barderians.com.ng"><Icon name="mail" size="sm" />info@barderians.com.ng</a>
+          <span><Icon name="building" size="sm" />Minna, Niger State</span>
+          <div className="rb-social">
+            <a href="https://x.com/barderians" target="_blank" rel="noreferrer">X</a>
+            <a href="https://www.linkedin.com/in/barderian-enterprises-a54876449" target="_blank" rel="noreferrer">LinkedIn</a>
+            <a href="https://www.facebook.com/share/1A3DDg7YmM/" target="_blank" rel="noreferrer">Facebook</a>
+            <a href="https://www.instagram.com/barderians" target="_blank" rel="noreferrer">Instagram</a>
+            <a href="https://www.tiktok.com/@barderians" target="_blank" rel="noreferrer">TikTok</a>
+            <a href="https://t.me/barderians" target="_blank" rel="noreferrer">Telegram</a>
+          </div>
+        </div>
       </div>
+      <div className="rb-foot-bottom"><span>© {new Date().getFullYear()} Islamic Education Trust. All rights reserved.</span><span>ReqGen {REQGEN_VERSION}</span><span>Developed by Barderian Enterprises</span></div>
     </footer>
   );
 }

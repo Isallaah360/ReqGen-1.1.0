@@ -20,6 +20,7 @@ import "./v4/v5-skin.css";
 // 6.2.0 Blueprint 08: the plain website look, in the colours of the official IET logo (loaded last).
 import "./v4/v6-site.css";
 import "./v4/v631-look.css";
+import "./v4/v644-ribbon.css";
 
 import SessionTimeout from "./components/SessionTimeout";
 import MfaGuard from "./components/MfaGuard";

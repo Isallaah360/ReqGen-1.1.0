@@ -420,8 +420,8 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
   const isCheque = normalize(voucher?.disbursement_mode) === "cheque";
   const isTransfer = normalize(voucher?.disbursement_mode) === "transfer";
   const isCash = normalize(voucher?.disbursement_mode) === "cash";
-  // 6.4.2: the person who actually receives the money (not always the requester)
-  const receiver = useMemo(() => receiverOf(voucher || {}, schedule), [voucher, schedule]);
+  // 6.4.4: the payee Account chose when making the voucher; "Requested by" when it is someone else
+  const receiver = useMemo(() => receiverOf(voucher || {}, schedule, items[0]?.requester_name), [voucher, schedule, items]);
 
   const totalAmount = useMemo(() => {
     if (items.length > 0) {

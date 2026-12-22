@@ -63,7 +63,7 @@ export default function SettingsScreen() {
             : <Cell icon={<Download size={18} />} iconTone={rel || bundle ? "wa" : "mu"} title={`App version ${ver.version}${screens && screens !== ver.version ? `, screens ${screens}` : ""}`} sub={!checked ? "Checking for a newer version…" : rel ? `Version ${rel.version} is ready` : bundle ? `Update ReqGen: a quick update with no reinstall (${bundle.version})` : "Up to date"} onClick={rel ? () => setSheet("update") : bundle ? () => setSheet("quick") : undefined} right={rel || bundle ? <Chev /> : undefined} />}
         </div>
         <button type="button" className="btn bsignout block" onClick={() => setSheet("out")}><LogOut size={18} />Sign out of this phone</button>
-        <p className="foot">Developed by Barderian Enterprises. WhatsApp 0803 119 7746, info@barderians.com.ng</p>
+        <p className="foot">Developed by Barderian Enterprises, info@barderians.com.ng</p>
       </Body>
       <ChangePin open={sheet === "pin"} onClose={() => setSheet(null)} />
       {rel ? <UpdateSheet open={sheet === "update"} onClose={() => setSheet(null)} rel={rel} /> : null}
@@ -105,7 +105,7 @@ export function ProfileScreen() {
       <Sheet open={sheet === "about"} onClose={() => setSheet(null)} title="About ReqGen">
         <p className="mu" style={{ fontSize: 14 }}>IET ReqGen, the requisition and approval system of the Islamic Education Trust. App version {ver.version}.</p>
         <p className="mu" style={{ fontSize: 14 }}>Your data stays with IET. ReqGen never sells, shares or leaks it, and has no trackers or adverts. The app talks only to the ReqGen database.</p>
-        <p className="mu" style={{ fontSize: 14 }}>Developed by Barderian Enterprises. WhatsApp 0803 119 7746, info@barderians.com.ng</p>
+        <p className="mu" style={{ fontSize: 14 }}>Developed by Barderian Enterprises, info@barderians.com.ng</p>
         <button type="button" className="btn bs block" onClick={() => { setSheet(null); push(<Credits />); }}>Open-source credits</button>
       </Sheet>
       <SignOutSheet open={sheet === "out"} onClose={() => setSheet(null)} />

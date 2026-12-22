@@ -21,6 +21,7 @@ import { celebrate, useCelebrate } from "@/app/components/v4/Motion";
 import { toast } from "@/lib/toast";
 import { confirmWithCode } from "@/lib/codeConfirm";
 import RequestInsight from "./RequestInsight";
+import DgBrief from "@/app/components/v4/DgBrief";
 import DirectActions from "./DirectActions";
 import DirectMany, { useDirectPeople } from "./DirectMany";
 import FileViewer, { type ViewFile } from "@/app/components/v4/FileViewer";
@@ -286,6 +287,8 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
   const commentRef = useRef("");
   // v4.6.12 (Blueprint 06): the step fills at once while the approval saves; it rolls back if the save fails.
   const [optimistic, setOptimistic] = useState(false);
+  // 6.4.4: when the DG summary shows, its own Approve replaces the decision box below.
+  const [briefOk, setBriefOk] = useState(false);
 
   const [mfaVerified, setMfaVerified] = useState(false);
   const [totpFactorId, setTotpFactorId] = useState<string | null>(null);
@@ -1056,7 +1059,7 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
       return false;
     }
 
-    if (hasAttachments && !allAttachmentsCheckedByMe) {
+    if (hasAttachments && !allAttachmentsCheckedByMe && !isDgStage) {
       setMsg(
         `✕ You still have ${myPendingAttachments.length
         } attachment(s) unchecked. Open and check every attachment personally before you can ${action.toLowerCase()} this request.`
@@ -1156,7 +1159,7 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
     const next = isDgStage ? "Then it goes to Account." : isAccountStage ? "" : isHRFiling ? "" : "It goes to the next officer on the route.";
     const text = await promptDialog(action === "Approve" ? {
       title: isDgStage ? "Approve, sign and stamp?" : isAccountStage ? (isPersonalFund ? "Record the payment?" : "Record that the fund is released?") : isHRFiling ? "Complete the HR review?" : "Approve this request?",
-      message: [isDgStage ? "Your signature is added, with the IET stamp beside it." : isAccountStage || isHRFiling ? "" : "Your signature is added.", next, "You confirm with the 6-digit code sent to your phone and e-mail."].filter(Boolean).join(" "),
+      message: [isDgStage ? "Your signature is added, with the IET stamp beside it." : isAccountStage || isHRFiling ? "" : "Your signature is added.", next, "You confirm with your fingerprint or the WhatsApp code."].filter(Boolean).join(" "),
       label: "Comment (optional)",
       placeholder: isDgStage ? "e.g. Approved" : "e.g. Approved, within the budget",
       multiline: true,
@@ -1185,6 +1188,18 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
     const what = action === "Approve" ? (isDgStage ? "sign and stamp this request" : isAccountStage ? "record this payment" : "approve this request") : "send this request back";
     if (!(await confirmWithCode(what))) { setMsg("✕ Not done: the code was not entered."); return; }
     await actAfterFresh2fa(action);
+  }
+
+  /** 6.4.4: the DG's one-glance Approve: the comment is on the summary, then fingerprint or WhatsApp code. */
+  async function dgApprove(text: string) {
+    if (!req) return;
+    setMsg(null);
+    const t = text || "Approved";
+    setComment(t);
+    commentRef.current = t;
+    if (!validateBeforeSensitiveAction("Approve")) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    if (!(await confirmWithCode("sign and stamp this request"))) { setMsg("✕ Not done: it was not confirmed."); return; }
+    await actAfterFresh2fa("Approve");
   }
 
   async function actAfterFresh2fa(action: "Approve" | "Reject") {
@@ -1496,7 +1511,8 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
   const lastApprover = [...history].find((h) => /^approv/i.test(String(h.action_type || "")) && h.action_by !== req.created_by);
   const notice = msg ? { tone: (msg.startsWith("✕") ? "red" : "green") as "red" | "green", text: msg.replace(/^[✓✕]\s*/, "") } : null;
   const actingLocked = saving || verifyingCode || assigningSubhead;
-  const attachmentsLocked = hasAttachments && !allAttachmentsCheckedByMe;
+  // 6.4.4: the DG (or the officer acting for him) approves from the summary; the attachments open only if he wants.
+  const attachmentsLocked = hasAttachments && !allAttachmentsCheckedByMe && !isDgStage;
   const fig = currentFigures;
   const figAllocation = fig ? Number(fig.approved_allocation || 0) : 0;
   const figExpenditure = fig ? Number(fig.expenditure || 0) : 0;
@@ -1595,6 +1611,8 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
         </Notice>
       ) : null}
 
+      {canAct && isDgStage && !isDirect && !optimistic ? <DgBrief requestId={req.id} busy={saving || verifyingCode} onApprove={(t) => void dgApprove(t)} onReject={() => void askThenAct("Reject")} onOpenPaper={() => setPaperOpen(true)} onReady={() => setBriefOk(true)} /> : null}
+
       {/* v4.7.0: every comment made on the request travels with it, so the next officer and the DG
           read what each officer said before they decide. Also printed as page 2 of the letter. */}
       {officerComments.length || (me && !isDirectMany) ? (
@@ -1634,9 +1652,9 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
         </section>
       ) : null}
 
-      {canAct && !isMyRequest && !isDirect ? <RequestInsight requestId={req.id} /> : null}
+      {canAct && !isMyRequest && !isDirect && !isDgStage ? <RequestInsight requestId={req.id} /> : null}
 
-      {canAct && !isDirect ? (
+      {canAct && !isDirect && !(isDgStage && briefOk) ? (
         <section className="v4-action-card v4-card-pad">
           <h2 className="v4-h2" style={{ marginBottom: 4 }}>{isAccountStage ? "Treat this request" : isHRFiling ? "HR review and filing" : "Your decision"}</h2>
           {isAccountStage ? (
@@ -1756,7 +1774,7 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
               </button>
             )}
           </div>
-          <p className="v4-help" style={{ margin: "8px 0 0", textAlign: "right" }}><Icon name="shield" size="sm" /> You confirm with the 6-digit code sent to your phone and e-mail.</p>
+          <p className="v4-help" style={{ margin: "8px 0 0", textAlign: "right" }}><Icon name="fingerprint" size="sm" /> You confirm with your fingerprint or the WhatsApp code.</p>
         </section>
       ) : null}
 

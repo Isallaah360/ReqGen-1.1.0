@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 
 // v4.6: the Super Admin sets this in Administration › Security Centre (10, 15, 20 or 30 minutes).
-const DEFAULT_LIMIT_MS = 15 * 60 * 1000;
+const DEFAULT_LIMIT_MS = 60 * 60 * 1000;
 const WARNING_BEFORE_LOGOUT_MS = 60 * 1000;
 const ACTIVITY_STORAGE_KEY = "reqgen:last-activity-at";
 
@@ -155,7 +155,7 @@ export default function SessionTimeout() {
     let alive = true;
     void supabase.from("reqgen_security_rules").select("idle_minutes").eq("id", 1).maybeSingle().then(({ data }) => {
       const minutes = Number((data as { idle_minutes?: number } | null)?.idle_minutes || 0);
-      if (!alive || ![10, 15, 20, 30].includes(minutes) || minutes * 60000 === limitRef.current) return;
+      if (!alive || ![10, 15, 20, 30, 60].includes(minutes) || minutes * 60000 === limitRef.current) return;
       limitRef.current = minutes * 60000;
       scheduleTimers(readLastActivity());
     });

@@ -4,6 +4,7 @@ import { alert, askCode, db, fn, notice, plainError } from "../lib/core";
 import { buzz } from "../lib/native";
 import { useOnline, type Req } from "../lib/data";
 import { accountOfficers, type Person } from "../lib/people";
+import DgSummary from "./dg/DgSummary";
 import { day, initials, naira, stageKey, statusChip, waitingForMe, when, withWho } from "../lib/text";
 import { useApp } from "../App";
 import { Body, Cell, Chip, Head, LinkText, Note, Sheet, Skeleton, toast, useNav } from "../ui";
@@ -119,6 +120,8 @@ export default function Detail({ id, meId, onChanged }: { id: string; meId: stri
         {assignHere ? <Note tone="wa">This older request has no budget subhead. Choose it before you approve. Senders now choose it when they send.</Note> : null}
         {canAct && !laptopOnly && !me.signature_url ? <Note tone="er">Add your signature in Me › Signature and photo before you approve.</Note> : null}
 
+        {canAct && st === "DG" && !r.direct_to && !many ? <DgSummary id={r.id} /> : null}
+
         {atAccount ? (
           <div className="card">
             <p className="p" style={{ margin: 0 }}><b>{papers.seen.has(r.id) ? "You have read the full request." : "Read the full request first."}</b> {papers.seen.has(r.id) ? "You may release the fund." : "It shows the requester, every approving officer and the Director General, with their signatures and comments."}</p>
@@ -132,7 +135,7 @@ export default function Detail({ id, meId, onChanged }: { id: string; meId: stri
             <div className="grp">
               {d.atts.map((a) => <AttRow key={a.id} a={a} req={r} checked={d.checked.includes(a.id)} canCheck={canAct && !laptopOnly} onChecked={load} />)}
             </div>
-            {canAct && unchecked.length ? <p className="foot">Open and check each attachment before you approve.</p> : null}
+            {canAct && unchecked.length ? <p className="foot">{st === "DG" ? "Open an attachment only if you want to see it." : "Open and check each attachment before you approve."}</p> : null}
           </section>
         ) : null}
 
@@ -238,7 +241,7 @@ export default function Detail({ id, meId, onChanged }: { id: string; meId: stri
             <>
               <button type="button" className="btn bs" onClick={() => setSheet("back")}><CornerUpLeft size={18} />Send back</button>
               <button type="button" className="btn bp" disabled={!me.signature_url} onClick={() => {
-                if (unchecked.length) { buzz.bad(); toast(`Open and check ${unchecked.length === 1 ? "the attachment" : `all ${unchecked.length} attachments`} first.`, "er"); return; }
+                if (unchecked.length && st !== "DG") { buzz.bad(); toast(`Open and check ${unchecked.length === 1 ? "the attachment" : `all ${unchecked.length} attachments`} first.`, "er"); return; }
                 setSheet("approve");
               }}>{st === "DG" ? <Stamp size={18} /> : <Check size={18} />}{st === "DG" ? "Approve and stamp" : st === "HRFILING" ? "Complete" : "Approve"}</button>
             </>

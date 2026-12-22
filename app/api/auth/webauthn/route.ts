@@ -134,10 +134,10 @@ export async function POST(req: NextRequest) {
   }
 
   // ---------------- sign in / confirm with a fingerprint ----------------
-  if (action === "login-options" || action === "stepup-options") {
+  if (action === "login-options" || action === "stepup-options" || action === "action-options") {
     let allow: Array<{ id: string; transports?: AuthenticatorTransportFuture[] }> | undefined;
     let userId = "";
-    if (action === "stepup-options") {
+    if (action === "stepup-options" || action === "action-options") {
       const who = await callerFrom(req);
       if (!who) return json({ ok: false, error: "Sign in first." }, 401);
       userId = who.user.id;
@@ -147,11 +147,13 @@ export async function POST(req: NextRequest) {
       allow = rows.map((c) => ({ id: c.credential_id, transports: (c.transports || undefined) as AuthenticatorTransportFuture[] | undefined }));
     }
     const options = await generateAuthenticationOptions({ rpID, userVerification: "required", allowCredentials: allow });
-    return withChallenge(json({ ok: true, options }), options.challenge, action === "login-options" ? "login" : "stepup", userId);
+    return withChallenge(json({ ok: true, options }), options.challenge, action === "login-options" ? "login" : action === "action-options" ? "action" : "stepup", userId);
   }
 
-  if (action === "login-verify" || action === "stepup-verify") {
-    const purpose = action === "login-verify" ? "login" : "stepup";
+  if (action === "login-verify" || action === "stepup-verify" || action === "action-verify") {
+    // 6.4.4: "action" confirms one approval, signature or other action with the fingerprint,
+    // in place of the WhatsApp code. It writes the same one-time database pass the code writes.
+    const purpose = action === "login-verify" ? "login" : action === "action-verify" ? "action" : "stepup";
     const saved = readChallenge(req, purpose);
     if (!saved) return json({ ok: false, error: "The fingerprint request expired. Try again." }, 400);
     const response = body.response as AuthenticationResponseJSON;
@@ -159,7 +161,7 @@ export async function POST(req: NextRequest) {
     const cred = found.data as { id: string; user_id: string; credential_id: string; public_key: string; counter: number; transports: string[] | null } | null;
     if (!cred) return clearChallenge(json({ ok: false, error: "This fingerprint is not registered in ReqGen. Sign in with your password." }, 404));
     let stepUser = null as Awaited<ReturnType<typeof callerFrom>>;
-    if (purpose === "stepup") {
+    if (purpose === "stepup" || purpose === "action") {
       stepUser = await callerFrom(req);
       if (!stepUser || stepUser.user.id !== cred.user_id || saved.userId !== cred.user_id) return clearChallenge(json({ ok: false, error: "This fingerprint belongs to another account." }, 403));
     }
@@ -177,6 +179,12 @@ export async function POST(req: NextRequest) {
       if (updated.error) throw new Error("Fingerprint verified, but its security counter could not be saved.");
     } catch (e) {
       return clearChallenge(json({ ok: false, error: e instanceof Error ? e.message : "The fingerprint did not match." }, 401));
+    }
+
+    if (purpose === "action") {
+      const pass = await admin.from("reqgen_action_passes").insert({ user_id: stepUser!.user.id, purpose: "action" });
+      if (pass.error && !/relation .* does not exist|schema cache/i.test(pass.error.message)) return clearChallenge(json({ ok: false, error: "Fingerprint confirmed, but it could not be recorded. Use the WhatsApp code." }, 500));
+      return clearChallenge(json({ ok: true }));
     }
 
     if (purpose === "stepup") {

@@ -1,5 +1,35 @@
 # ReqGen changelog
 
+## 6.4.4 (22 Dec 2026), with the app screens 4.3.4 (quick update, no new APK)
+
+Includes 6.4.1 to 6.4.3. Database steps: `database/v6_4_4_voucher_payee.sql` and `database/v6_4_4_part2_security_dg.sql` (replace functions; one check rule replaced; nothing dropped).
+
+### The website in the approved Ribbon design, IET gold (owner, 22 Dec)
+- A soft champagne-gold side menu, a light top bar with search and the date and time, bright gold buttons with dark text, the IET logo colours throughout, light and dark. The Glass look is retired.
+- Home: the IET logo in a slowly turning ring, a moving strip of notices, "How a request moves" in five steps, and the app.
+- Sign in and the other public pages: one wide two-part card with taller fields; create account uses the whole card.
+- A full footer: IET, ReqGen links, "Developed by Barderian Enterprises" with its logo and services, and contact by WhatsApp, e-mail and social links. The developer's phone number is shown nowhere; WhatsApp opens through /go/whatsapp.
+- Smooth, short motion (pages rise in, skeletons shimmer, cards lift); none when the device asks for less. Printing shows only the paper.
+
+### Lighter security (owner, 22 Dec)
+- Confirming an action: the WhatsApp code (SMS only if WhatsApp cannot deliver it) with an on-screen keypad, or the fingerprint (website: the computer's fingerprint or Windows Hello; app: unchanged, fingerprint or PIN). The box remembers the way used last.
+- The 2FAS code is asked once every 12 hours on each device (already the rule, kept).
+- Sign-out after no activity: 60 minutes (website), and the app locks after 60 minutes away.
+
+### The DG's one-glance approval (owner, 22 Dec)
+- For the DG and the officer acting for him: what it is for, the amount, the subhead it is paid from with the balance before and after, the trail with what each officer said, and similar requests of the last 12 months. The full paper and attachments open only if he wants. One button approves, with the fingerprint or the WhatsApp code. Website and app.
+
+### Fixes
+- ALLI: treated requests now reach "Generate from Requests" for Account Officers who hold the role through their positions (the list only read the old single role).
+- Request Tracking: Direct requests show "Direct request" with the person they were sent to; answered ones leave the waiting list.
+- Vouchers: empty signature boxes on vouchers already signed are filled from the signer's saved signature.
+
+### The payee is chosen before the voucher is made (owner's instruction, 22 Dec)
+- Generate from Requests (website and app): a Payee dropdown for each requester on the voucher: the requesting officer (default), another staff member on ReqGen (that office's staff first), or someone outside IET with the name and bank details typed by hand. Cash and cheque use the same choice.
+- The voucher's Payee, Cash paid to and Received By show the chosen payee; "Requested by" shows the requester when it is someone else. 6.4.2's guess from the bank account name is removed.
+- Bank details are saved under the payee (before, they were saved under the requester even for someone else's account), so an outside vendor's details come back next time.
+- A staff payee who is not the requester is told. The history says "Payee: ... (outside IET), requested by ...".
+
 ## 6.4.3 (22 Dec 2026), with the app screens 4.3.3 (quick update, no new APK)
 
 Includes 6.4.1 and 6.4.2. Database step: `database/v6_4_3_dg_away.sql` (adds; drops nothing).
