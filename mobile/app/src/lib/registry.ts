@@ -36,13 +36,26 @@ export const ageDaysOf = (iso: string | null | undefined, now: number) => (iso ?
 /** App notice + SMS + e-mail (one an hour) through the reqgen-office Edge Function; app notice only if it cannot be reached. */
 export async function remindRequest(id: string): Promise<{ error: string | null; sentTo?: string }> {
   try {
-    const out = await office<{ recipient?: string | null; sms?: string; email?: string }>("registry_remind", { body: { requestId: id } });
-    return { error: null, sentTo: out.recipient ? `${out.recipient} (in the app, SMS ${out.sms}, e-mail ${out.email})` : "the officer" };
+    const out = await office<{ recipient?: string | null; whatsapp?: string; sms?: string; email?: string }>("registry_remind", { body: { requestId: id } });
+    return { error: null, sentTo: out.recipient ? `${out.recipient} (in the app${out.whatsapp === "sent" ? ", WhatsApp" : ""}, SMS ${out.sms}, e-mail ${out.email})` : "the officer" };
   } catch (e) {
     const m = e instanceof Error ? e.message : "";
     if (/hour|already|not allowed|only/i.test(m)) return { error: m };
     const { data, error } = await (await db()).rpc("reqgen_request_remind", { p_request_id: id, p_automatic: false });
     return error ? { error: error.message } : { error: null, sentTo: `${(data as { sent_to?: string } | null)?.sent_to || "the officer"} (in the app)` };
+  }
+}
+
+/** 6.4.1: vouchers waiting, for Registry (numbers, steps and people only; never amounts or payees). */
+export type VTrack = { id: string; voucher_no: string; voucher_kind: string; section: string; status: string; step: string; holder_id: string | null; holder_name: string; waiting_since: string | null; last_reminder: string | null };
+
+/** 6.4.1: remind whoever holds a voucher (WhatsApp, SMS, e-mail and the app), through the reqgen-office Edge Function. */
+export async function remindVoucher(id: string): Promise<{ error: string | null; sentTo?: string }> {
+  try {
+    const out = await office<{ recipients?: Array<{ name: string; whatsapp?: string; sms?: string; email?: string }> }>("pv_remind", { body: { voucherId: id } });
+    return { error: null, sentTo: (out.recipients || []).map((r) => r.name).join(", ") || "the officer" };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "The reminder could not be sent." };
   }
 }
 

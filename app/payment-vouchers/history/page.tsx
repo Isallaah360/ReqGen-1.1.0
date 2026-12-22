@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { fyOf } from "@/lib/v4/finance";
 import { nairaExact } from "@/lib/v4/money";
 import { shortDate } from "@/lib/v4/requestText";
-import { pvAmount, pvStage, type Voucher } from "@/lib/v4/vouchers";
+import { receiverOf, pvAmount, pvStage, type Voucher } from "@/lib/v4/vouchers";
 import { useVouchers } from "@/app/components/v4/useVouchers";
 import Icon from "@/app/components/v4/Icon";
 import { Select } from "@/app/components/v4/Select";
@@ -39,7 +39,7 @@ export default function PaidHistoryPage() {
 
   function exportCsv() {
     downloadCsv(`Paid_History_FY_${fyText(fy).replace("/", "-")}.csv`, done.map((v) => ({
-      Voucher: v.voucher_no || "", Payee: v.payee_name || "", Mode: v.disbursement_mode || "", Amount: pvAmount(v),
+      Voucher: v.voucher_no || "", Payee: receiverOf(v).name, Mode: v.disbursement_mode || "", Amount: pvAmount(v),
       Status: pvStage(v.status) === "paid" ? "Paid" : "Cancelled", Date: shortDate(dayOf(v)), "Bank reference": v.paid_reference || "", Reason: v.cancel_reason || "",
     })));
   }
@@ -67,7 +67,7 @@ export default function PaidHistoryPage() {
                   return (
                     <li key={v.id}>
                       <span className={`v4-ri v4-t-${isPaid ? "green" : "red"}`}><Icon name={isPaid ? "check" : "x"} /></span>
-                      <span className="v4-rt"><strong>{v.voucher_no}, {String(Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : v.payee_name || "-").toUpperCase()}</strong>
+                      <span className="v4-rt"><strong>{v.voucher_no}, {String(Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : receiverOf(v).name || "-").toUpperCase()}</strong>
                         <span>{isPaid ? `Paid ${shortDate(dayOf(v))}, ${v.disbursement_mode || "Transfer"}${v.paid_reference ? `, ref ${v.paid_reference}` : ""}` : `Cancelled ${shortDate(dayOf(v))}${v.cancel_reason ? `, ${v.cancel_reason}` : ""}`}</span></span>
                       <span className="v4-rr"><span className="v4-amt">{nairaExact(pvAmount(v))}</span><Chip tone={isPaid ? "green" : "red"}>{isPaid ? "Paid" : "Cancelled"}</Chip><Btn small a={{ href: `/payment-vouchers/${v.id}`, label: "View", kind: "secondary" }} /></span>
                     </li>

@@ -8,7 +8,7 @@ const check = (label, ok) => { console.log(`${ok ? "PASS" : "FAIL"}  ${label}`);
 // ---- versions -----------------------------------------------------------------------------------------
 const pkg = JSON.parse(read("package.json"));
 const props = read("mobile/version.properties");
-check("Website 6.4.0 in package.json and lib/version.ts", pkg.version === "6.4.0" && read("lib/version.ts").includes('REQGEN_SEMVER = "6.4.0"'));
+check("Website 6.4.x in package.json and lib/version.ts", /^6\.4\.\d+$/.test(pkg.version) && read("lib/version.ts").includes(`REQGEN_SEMVER = "${pkg.version}"`));
 check("App 4.3.0, build 15 (version.properties and core.ts)", /REQGEN_VERSION_NAME=4\.3\.0/.test(props) && /REQGEN_VERSION_CODE=15/.test(props) && read("mobile/app/src/lib/core.ts").includes('APP_VERSION = "4.3.0"'));
 
 // ---- A1: attachments open inside ReqGen ---------------------------------------------------------------

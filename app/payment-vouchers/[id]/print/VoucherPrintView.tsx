@@ -9,6 +9,7 @@ import { isReviewCopy, tellViewerPaperShown } from "@/lib/v4/paperReview";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
+import { receiverOf } from "@/lib/v4/vouchers";
 
 type VoucherDetail = {
   id: string;
@@ -419,6 +420,8 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
   const isCheque = normalize(voucher?.disbursement_mode) === "cheque";
   const isTransfer = normalize(voucher?.disbursement_mode) === "transfer";
   const isCash = normalize(voucher?.disbursement_mode) === "cash";
+  // 6.4.2: the person who actually receives the money (not always the requester)
+  const receiver = useMemo(() => receiverOf(voucher || {}, schedule), [voucher, schedule]);
 
   const totalAmount = useMemo(() => {
     if (items.length > 0) {
@@ -600,7 +603,7 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
           <div className="mt-2 h-[2px] bg-black" />
 
           <div className="mt-2 rg-print-12-grid gap-x-3 gap-y-1.5">
-            <LineField label="Payee:" value={voucher.payee_name || ""} className="col-span-7" />
+            <LineField label="Payee:" value={receiver.name} className="col-span-7" />
             <LineField
               label="Request:"
               value={
@@ -625,6 +628,7 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
               }
               className="col-span-12"
             />
+            {receiver.differs ? <LineField label="Requested by:" value={receiver.requester} className="col-span-12" /> : null}
           </div>
 
           <div className="rg-a4-grow mt-2 flex flex-col border-2 border-black">
@@ -714,7 +718,7 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
                 <>
                   <FilledBox
                     label="Payee Name"
-                    value={voucher.cash_payee_name || voucher.payee_name || ""}
+                    value={receiver.name}
                     className="col-span-8"
                   />
                   <BlankBox label="Payee Signature / Date" className="col-span-4" />
@@ -791,7 +795,7 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
 
               <SignatureBox
                 title="Received By"
-                name={voucher.payee_signed_name || voucher.payee_name || ""}
+                name={voucher.payee_signed_name || receiver.name}
                 sigUrl={sigReceived}
                 date={formatDate(voucher.payee_signed_at)}
               />

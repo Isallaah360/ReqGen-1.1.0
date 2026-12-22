@@ -75,10 +75,11 @@ export async function POST(req: NextRequest) {
   const admin = createClient(url, service);
   const problem = await accountProblem(admin, auth.user.id);
   if (problem) return fail(problem, 403);
-  const senderKeys = ["admin", "auditor", "account", "accounts", "accountofficer"];
+  // 6.4.1: Registry (the PA to the DG holds it too) follows vouchers up as well
+  const senderKeys = ["admin", "auditor", "account", "accounts", "accountofficer", "registry"];
   const senders = await holdersOf(admin, senderKeys);
   const sender = senders.find((p) => p.id === auth.user.id);
-  if (!sender) return fail("Only Account Officers, the Auditor and Admin can send voucher reminders.", 403);
+  if (!sender) return fail("Only Account Officers, the Auditor, Registry and Admin can send voucher reminders.", 403);
 
   let voucherId = "";
   try {
@@ -98,7 +99,8 @@ export async function POST(req: NextRequest) {
   const voucher = voucherData as Voucher | null;
   if (!voucher) return fail("Payment voucher not found.", 404);
   const status = voucher.status || "";
-  if (!status.startsWith("Pending")) return fail("This voucher is not waiting for a signature.");
+  const awaitingPay = status === "Approved" || status === "Authorised", returned = /^returned/i.test(status);
+  if (!status.startsWith("Pending") && !awaitingPay && !returned) return fail("This voucher is not waiting for anyone.");
 
   const { data: lastReminder } = await admin
     .from("payment_voucher_history")
@@ -138,6 +140,11 @@ export async function POST(req: NextRequest) {
   } else if (status === "Pending DG Authorisation") {
     recipients = await holdersOf(admin, ["dg", "directorgeneral"]);
     stepLabel = "signature and authorisation (Director General)";
+  } else if (awaitingPay || returned) {
+    // 6.4.1: authorised and waiting to be paid, or sent back for correction: the Account Officer who prepared it
+    const { data: prep } = await admin.from("payment_vouchers").select("prepared_by").eq("id", voucher.id).maybeSingle();
+    recipients = await byIds([(prep as { prepared_by?: string | null } | null)?.prepared_by || null]);
+    stepLabel = awaitingPay ? "payment (Account Officer)" : "correction (Account Officer)";
   }
   if (!recipients.length) return fail("Nobody currently holds this signing step. Ask the Administrator to check the roles.");
 

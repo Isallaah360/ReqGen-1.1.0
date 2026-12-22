@@ -3,7 +3,7 @@ import { Bell, Check, CornerUpLeft, Eye, FileText, Paperclip, PenLine, Printer, 
 import { db, office, plainError } from "../../lib/core";
 import { fmtAmount, kb, parseAmount } from "../../lib/files";
 import { day, naira, when } from "../../lib/text";
-import { SECTIONS, isManual, pvAmount, pvChip, pvMode, pvNowWith, pvStage, pvSteps, type ScheduleLine, type Voucher } from "../../lib/vouchers";
+import { SECTIONS, isManual, pvAmount, pvChip, receiverOf, pvMode, pvNowWith, pvStage, pvSteps, type ScheduleLine, type Voucher } from "../../lib/vouchers";
 import { ACCOUNT_COLUMNS, NIGERIAN_BANKS, SUBHEAD_COLUMNS, accountAvailable, accountName, subheadLabel, subheadLeft, type Account, type Subhead } from "../../lib/finance";
 import { printRequest, printVoucher, type Preview } from "../../lib/a4";
 import { usePaperViews } from "../../lib/paper";
@@ -83,7 +83,7 @@ export function VoucherList({ mode, title }: { mode: PvMode; title?: string }) {
           const c = pvChip(v.status);
           const waited = Math.max(0, Math.round((now - new Date(v.updated_at || v.created_at || now).getTime()) / 3600000));
           return (
-            <Item key={v.id} title={v.voucher_no || "Voucher"} sub={`${String(v.payee_name || v.cash_payee_name || "Payee").toUpperCase()}${v.dept_name ? `, ${v.dept_name}` : ""}`} chip={<Chip tone={TONE[c.tone]}>{c.label}</Chip>}
+            <Item key={v.id} title={v.voucher_no || "Voucher"} sub={`${receiverOf(v).name || "PAYEE"}${v.dept_name ? `, ${v.dept_name}` : ""}`} chip={<Chip tone={TONE[c.tone]}>{c.label}</Chip>}
               facts={[["Amount", naira(pvAmount(v))], ["Mode", pvMode(v)], mode === "tracker" || mode === "centre" ? ["Now with", pvNowWith(v)] : null, mode === "tracker" ? ["Waiting", waited < 24 ? `${waited} h` : `${Math.round(waited / 24)} days`] : null, ["Date", day(v.paid_on || v.created_at)]]}
               onClick={() => push(<VoucherRecord id={v.id} onChanged={reload} />)}>
               {mode === "print" ? <button type="button" className="btn bs sm" onClick={() => void printById(v.id)}><Printer size={16} />A4 PDF</button> : null}
@@ -127,6 +127,8 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   const { me } = useApp();
   const { push } = useNav();
   const { data, error, reload } = useLoad(() => loadRecord(id), [id]);
+  // 6.4.3: while the DG is marked away, the Acting for the DG signs for him
+  const acting = useLoad(async () => !!(one<{ acting?: boolean }>(await call("reqgen_am_acting_dg").catch(() => null))?.acting), []);
   const [sheet, setSheet] = useState<null | "sign" | "back" | "resend" | "pay" | "cancel" | "counter" | "section">(null);
   const after = async () => { setSheet(null); await reload(); onChanged?.(); };
   // 4.3.0 (A3): the full voucher is read before Check, Counter-sign, Authorise or Pay.
@@ -138,7 +140,7 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   const stage = pvStage(v.status);
   const chip = pvChip(v.status);
   const isPreparer = v.prepared_by === me.id;
-  const officer = isOfficerRole(me.role), admin = isAdminRole(me.role), auditor = isAuditorRole(me.role), dg = isDgRole(me.role);
+  const officer = isOfficerRole(me.role), admin = isAdminRole(me.role), auditor = isAuditorRole(me.role), actingDg = !isDgRole(me.role) && !!acting.data, dg = isDgRole(me.role) || actingDg;
   const myCheck = stage === "check" && auditor && !isPreparer && (!v.current_signing_owner || v.current_signing_owner === me.id);
   const myCounter = stage === "counter" && v.cheque_counter_signed_by === me.id;
   const myAuthorise = stage === "dg" && dg;
@@ -150,7 +152,9 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   const canSetSection = (isPreparer || admin) && !v.checked_at && !["paid", "cancelled"].includes(stage);
   const canReissue = stage === "cancelled" && (officer || admin) && !isManual(v);
   const signKind = myCheck ? "check" : myCounter ? "counter" : myAuthorise ? "dg" : null;
-  const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : String(v.payee_name || v.cash_payee_name || "-").toUpperCase();
+  // 6.4.2: the person who receives the money, not always the requester
+  const rcv = receiverOf(v, schedule);
+  const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "-";
   const steps = pvSteps(v);
   const bar = !!signKind || myPay || myResend;
   const needsPaper = !!signKind || myPay;
@@ -164,6 +168,7 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
         <div className="card">
           <div className="row"><Chip tone={TONE[chip.tone]}>{chip.label}</Chip><span className="amt">{naira(pvAmount(v))}</span></div>
           <p className="title">{payee}</p>
+          {rcv.differs ? <p className="mu" style={{ margin: 0 }}>Requested by {rcv.requester}</p> : null}
           {v.narration ? <p className="p">{v.narration}</p> : null}
           <Facts rows={[["Mode", pvMode(v)], v.dept_name ? ["Department", v.dept_name] : null, v.subhead_code || v.subhead_name ? ["Subhead", `${v.subhead_code ? `${v.subhead_code}: ` : ""}${v.subhead_name || ""}`] : null, ["Prepared", `${v.prepared_by_name || "Account Officer"}${v.prepared_section ? `, ${v.prepared_section}` : ""}`], ["Now with", pvNowWith(v)], isManual(v) ? ["Kind", "Manual voucher"] : null, v.paid_on ? ["Paid on", day(v.paid_on)] : null, v.paid_reference ? ["Reference", v.paid_reference] : null]} />
         </div>
@@ -204,7 +209,7 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
           {canRemind ? <Cell icon={<Bell size={18} />} title="Remind the signer" sub={`SMS, e-mail and app notice to ${pvNowWith(v)}`} onClick={async () => { try { toast(await remindVoucher(v.id)); await reload(); } catch (e) { toast(plainError(e), "er"); } }} /> : null}
           {canChangeCounter ? <Cell icon={<UserCheck size={18} />} title="Change the Counter Signer" sub={v.counter_signatory_name || "Not chosen"} onClick={() => setSheet("counter")} /> : null}
           {canSetSection ? <Cell icon={<PenLine size={18} />} title="Preparing as" sub={v.prepared_section ? `Account Officer, ${v.prepared_section}` : "Choose the section"} onClick={() => setSheet("section")} /> : null}
-          {signKind ? <Cell icon={<CornerUpLeft size={18} />} title="Send back to Account" sub="With your reason" onClick={() => setSheet("back")} /> : null}
+          {signKind && !(signKind === "dg" && actingDg) ? <Cell icon={<CornerUpLeft size={18} />} title="Send back to Account" sub="With your reason" onClick={() => setSheet("back")} /> : null}
           {canReissue ? <Cell icon={<Plus size={18} />} title="Reissue" sub="A new voucher for the same requests" onClick={() => push(<GenerateVoucher reissueOf={v.id} />)} /> : null}
           {canCancel ? <Cell icon={<X size={18} />} iconTone="er" title="Cancel this voucher" sub="The number is kept as cancelled" onClick={() => setSheet("cancel")} /> : null}
         </div>
@@ -221,7 +226,7 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
           {myResend ? <button type="button" className="btn bp" onClick={() => setSheet("resend")}><Send size={18} />Send again</button> : null}
         </div>
       ) : null}
-      {signKind ? <SignSheet open={sheet === "sign"} kind={signKind} v={v} onClose={() => setSheet(null)} onDone={after} /> : null}
+      {signKind ? <SignSheet forDg={actingDg} open={sheet === "sign"} kind={signKind} v={v} onClose={() => setSheet(null)} onDone={after} /> : null}
       <ReasonSheet open={sheet === "back"} title="Send back to Account?" sub="The Account Officer sees your reason, corrects the voucher and sends it again. Signing starts again from the Auditor." label="Reason" button="Send back" danger onClose={() => setSheet(null)}
         run={(t) => call("reqgen_pv_return", { p_voucher_id: v.id, p_reason: t })} ok={`${v.voucher_no} sent back to the Account Officer.`} confirm="send this voucher back" onDone={after} />
       <ReasonSheet open={sheet === "resend"} title="Send the voucher again?" sub="Say what you corrected. Signing starts again from the Auditor." label="What did you correct?" button="Send again" onClose={() => setSheet(null)}
@@ -237,14 +242,14 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   );
 }
 
-function SignSheet({ open, kind, v, onClose, onDone }: { open: boolean; kind: "check" | "counter" | "dg"; v: Voucher; onClose: () => void; onDone: () => Promise<void> }) {
+function SignSheet({ open, kind, v, onClose, onDone, forDg = false }: { open: boolean; kind: "check" | "counter" | "dg"; v: Voucher; onClose: () => void; onDone: () => Promise<void>; forDg?: boolean }) {
   const [c1, setC1] = useState(false);
   const [c2, setC2] = useState(false);
   const [note, setNote] = useState("");
   const { busy, err, setErr, run } = useAction();
   return (
     <Sheet open={open} onClose={onClose} title={kind === "check" ? "Check and sign" : kind === "counter" ? "Counter-sign" : "Sign, stamp and authorise"}>
-      <p className="mu" style={{ fontSize: 14 }}>{naira(pvAmount(v))} to {String(v.payee_name || "the payee").toUpperCase()}. {kind === "dg" ? "Your signature and the IET stamp are added; Account is told it is ready to pay." : "Your signature is added and the next signer is told."}</p>
+      <p className="mu" style={{ fontSize: 14 }}>{naira(pvAmount(v))} to {receiverOf(v).name || "the payee"}. {kind === "dg" ? (forDg ? "The DG is away, so you sign for him: your name and signature go on the voucher with “(for the DG)”, with the IET stamp; Account is told it is ready to pay." : "Your signature and the IET stamp are added; Account is told it is ready to pay.") : "Your signature is added and the next signer is told."}</p>
       {kind === "check" ? (
         <div className="grp">
           {[[c1, setC1, "The amounts agree with the requests"], [c2, setC2, "The payee and bank details are correct"]].map(([on, set, t]) => (
@@ -260,7 +265,7 @@ function SignSheet({ open, kind, v, onClose, onDone }: { open: boolean; kind: "c
         if (kind === "check" && !(c1 && c2)) { setErr("Tick both checks before you sign."); return; }
         void run(kind === "dg" ? "sign, stamp and authorise this voucher" : "sign this voucher", () => call("reqgen_pv_sign", { p_voucher_id: v.id, p_comment: note.trim() || null }),
           kind === "check" ? "Checked and signed. The Counter Signer is told." : kind === "counter" ? "Counter-signed. The Director General is told." : "Signed, stamped and authorised. Account is told.", onDone);
-      }}>{busy ? "Signing…" : kind === "dg" ? "Sign, stamp and authorise" : "Sign"}</button>
+      }}>{busy ? "Signing…" : kind === "dg" ? (forDg ? "Sign, stamp and authorise for the DG" : "Sign, stamp and authorise") : "Sign"}</button>
     </Sheet>
   );
 }

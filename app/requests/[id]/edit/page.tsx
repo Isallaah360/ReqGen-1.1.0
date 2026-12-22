@@ -12,6 +12,7 @@ import { stageTitle } from "@/lib/v4/requestText";
 import { formatAmountInput, nairaExact, nairaInWords, parseAmount } from "@/lib/v4/money";
 import { fingerprintAvailable, fingerprintStepUp } from "@/lib/v4/deviceSignIn";
 import { useIdentity } from "@/app/components/v4/useIdentity";
+import { afterSendHref } from "@/lib/v4/requestLinks";
 import Icon from "@/app/components/v4/Icon";
 import { Select } from "@/app/components/v4/Select";
 import { Notice, PageHead, Skeleton, V4Page } from "@/app/components/v4/ui";
@@ -272,7 +273,7 @@ function CorrectRequest({ id }: { id: string }) {
 
       setMsg({ tone: "green", text: sentBack ? "Corrected and sent back." : "Changes saved." });
       if (embedded) { window.parent.postMessage({ type: "reqgen-request-edit-saved", requestId: req.id }, window.location.origin); return; }
-      router.push(`/requests/${req.id}?updated=${Date.now()}`);
+      router.push(afterSendHref(req.id, who.role, req.request_no));
     } catch (e) {
       setMsg({ tone: "red", text: err(e) });
     } finally {

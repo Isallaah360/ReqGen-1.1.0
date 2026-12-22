@@ -203,6 +203,18 @@ async function insertLog(
   }
 }
 
+async function isRegistryOrSuperAdmin(admin: SupabaseClient, userId: string): Promise<boolean> {
+  const [{ data: p }, { data: roles }] = await Promise.all([
+    admin.from("profiles").select("role,system_account,is_active").eq("id", userId).maybeSingle(),
+    admin.from("profile_roles").select("role_key,is_active").eq("profile_id", userId),
+  ]);
+  const prof = p as { role?: string | null; system_account?: string | null; is_active?: boolean | null } | null;
+  if (!prof || prof.is_active === false) return false;
+  if (prof.system_account === "superadmin") return true;
+  const key = (r?: string | null) => String(r || "").toLowerCase().replace(/[^a-z]/g, "");
+  return ["registry", "padg"].includes(key(prof.role)) || ((roles || []) as Array<{ role_key?: string | null; is_active?: boolean | null }>).some((r) => r.is_active !== false && ["registry", "padg"].includes(key(r.role_key)));
+}
+
 export async function POST(req: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -270,9 +282,15 @@ export async function POST(req: NextRequest) {
   // notifications for it (same rule as request-approval). Without this check,
   // any logged-in user could send SMS/email — and spend SMS credit — for any
   // request ID they could guess.
+  // 6.4.3: Registry (the PA to the DG) or the Super Admin may also tell the officer now holding a
+  // request (used when Registry hands the DG's requests to the Acting for the DG).
+  const registryMayTell = event === "approval_pending" && requestData.created_by !== user.id && requestData.current_owner !== user.id
+    ? await isRegistryOrSuperAdmin(adminClient, user.id)
+    : false;
   if (
     requestData.created_by !== user.id &&
-    requestData.current_owner !== user.id
+    requestData.current_owner !== user.id &&
+    !registryMayTell
   ) {
     return jsonError(
       "You are not allowed to send notifications for this request.",

@@ -26,7 +26,8 @@ export type WaIntent =
   | "request_submitted" | "approval_required" | "request_returned" | "request_not_approved" | "request_completed"
   | "waiting_for_you" | "new_answer" | "request_moved_on"
   | "request_reminder" | "voucher_reminder"
-  | "backup_to_you" | "backup_moved_away" | "backup_back_to_you" | "backup_still_waiting" | "backup_missing";
+  | "backup_to_you" | "backup_moved_away" | "backup_back_to_you" | "backup_still_waiting" | "backup_missing"
+  | "registry_request_update" | "registry_voucher_update";
 
 /** The template names created in WhatsApp Manager (19 Dec 2026). The first name that Meta has approved is used. */
 const NAMES: Record<WaIntent, string[]> = {
@@ -46,6 +47,9 @@ const NAMES: Record<WaIntent, string[]> = {
   backup_back_to_you: ["reqgen_backup_back_to_you", "reqgen_back_to_you"],
   backup_still_waiting: ["reqgen_backup_still_waiting"],
   backup_missing: ["reqgen_backup_missing"],
+  // 6.4.1: Registry Watch (two new templates for Meta)
+  registry_request_update: ["reqgen_registry_request_update"],
+  registry_voucher_update: ["reqgen_registry_voucher_update"],
 };
 
 /** How many blanks each template body has (used only when Meta's list cannot be read). */
@@ -53,6 +57,7 @@ const BLANKS: Record<WaIntent, number> = {
   code: 1, request_submitted: 3, approval_required: 3, request_returned: 2, request_not_approved: 2, request_completed: 2,
   waiting_for_you: 2, new_answer: 2, request_moved_on: 3, request_reminder: 3, voucher_reminder: 3,
   backup_to_you: 4, backup_moved_away: 5, backup_back_to_you: 3, backup_still_waiting: 4, backup_missing: 4,
+  registry_request_update: 3, registry_voucher_update: 3,
 };
 
 const env = (k: string) => String(process.env[k] || "").trim();

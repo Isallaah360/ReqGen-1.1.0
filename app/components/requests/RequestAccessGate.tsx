@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ShieldAlert } from "lucide-react";
 import { supabase } from "@/lib/supabaseClient";
 import { getActiveRole } from "@/lib/activeRole";
+import { openAsStaff } from "@/lib/v4/requestLinks";
 import { evaluateRequestAccess, type RequestAccessFacts, type RequestAccessReason } from "@/lib/requestAccess";
 import { tellViewerPaperDenied } from "@/lib/v4/paperReview";
 
@@ -81,7 +82,8 @@ export default function RequestAccessGate({ requestId, children }: { requestId: 
           <h2>Request details are restricted</h2>
           <p>{DENIAL_TEXT[state.reason] || DENIAL_TEXT["not-involved"]}</p>
           <div className="rg-page-actions">
-            <Link href="/requests/mine" className="rg-btn rg-btn-primary">My Requests</Link>
+            {state.reason === "registry-movement-only" ? <button type="button" className="rg-btn rg-btn-primary" onClick={() => { void openAsStaff(window.location.pathname + window.location.search).catch(() => undefined); }}>Open as Staff</button> : null}
+            <Link href="/requests/mine" className={`rg-btn ${state.reason === "registry-movement-only" ? "rg-btn-secondary" : "rg-btn-primary"}`}>My Requests</Link>
             <Link href="/approvals/inbox" className="rg-btn rg-btn-secondary">My Approvals</Link>
           </div>
         </div>

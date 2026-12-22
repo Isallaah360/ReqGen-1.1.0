@@ -43,6 +43,8 @@ const FILES = {
   "app/api/backup/files/route.ts": "office_backup_files.ts",
   "app/api/backup/restore/route.ts": "office_backup_restore.ts",
   "app/api/cron/backup-handover/route.ts": "office_backup_handover.ts",
+  // 6.4.1: Registry Watch (the database timer only)
+  "app/api/cron/registry-watch/route.ts": "office_registry_watch.ts",
 };
 const byWebsitePath = Object.fromEntries(Object.entries(FILES).map(([from, to]) => [from.replace(/\.ts$/, ""), to]));
 

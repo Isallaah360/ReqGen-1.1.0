@@ -1,5 +1,45 @@
 # ReqGen changelog
 
+## 6.4.3 (22 Dec 2026), with the app screens 4.3.3 (quick update, no new APK)
+
+Includes 6.4.1 and 6.4.2. Database step: `database/v6_4_3_dg_away.sql` (adds; drops nothing).
+
+### The DG is away (owner's instruction, 22 Dec)
+- Registry (or the Super Admin) taps "The DG is away" on Request Tracking: every request waiting at the DG step moves at once to the Acting for the DG (the DG backup set in Routing Engine › Backups › DG), with a history line, an app notice and the usual WhatsApp, SMS or e-mail. New ones go to him too until the DG is back (this was already in the Routing Engine).
+- While the DG is away, the Acting for the DG signs, stamps and authorises payment vouchers waiting for the DG. The voucher and its history show "<name> (for the DG)". He sees them in Approvals.
+- "The DG is back" stops it; it can also give back the requests not yet treated.
+- The Routing Engine, approve_request_step and the route tables are not changed.
+
+## 6.4.2 (21 Dec 2026), with the app screens 4.3.2 (quick update, no new APK)
+
+Includes everything in 6.4.1. No database step of its own.
+
+### The voucher shows who receives the money (reported 21 Dec)
+- A voucher kept the requester's name as the Payee even when the money goes to someone else (the account name of the transfer, or "Cash paid to").
+- Now the Payee line, "Received by", the record page, every voucher list and the signing confirmations show the person who receives the money. When that is not the requester, "Requested by" shows the requester.
+- One rule (receiverOf), the same on the website and in the app. Nothing stored is changed, so old vouchers print correctly too.
+
+## 6.4.1 (21 Dec 2026), with the app screens 4.3.1 (quick update, no new APK)
+
+Registry Watch: Registry is told about every request and payment voucher from the moment it is sent until it is finally treated, and can remind whoever holds it. Database step: `database/v6_4_1_registry_watch.sql` (adds; drops nothing). The Edge Functions are deployed again.
+
+### Registry Watch
+- New request, moved, returned, sent again, completed, not approved and withdrawn: Registry is told each time, with the request number, who sent or treated it, and who holds it now and at which step. Any office, any kind of request, Direct requests included.
+- Payment vouchers (from requests and manual): check, counter signature, DG, authorised for payment, returned, paid, rejected and cancelled.
+- In the bell at once; by WhatsApp (SMS only if WhatsApp is not accepted) and e-mail within about a minute.
+- Never titles, amounts, payees or contents. The person who made the move is not told about it.
+- Database triggers that can never stop or slow a request or voucher; the Routing Engine is not changed. Switches: REGISTRY_WATCH_ON, REGISTRY_WATCH_EMAIL.
+- Two new WhatsApp templates for Meta: reqgen_registry_request_update and reqgen_registry_voucher_update. Until they are approved, the SMS goes instead.
+
+### Registry follow-up
+- Request Tracking lists every payment voucher that is waiting (website and app), with Remind. Registry may now remind voucher holders, including the Account Officer for payment or correction.
+
+### Registry sending its own request (reported 20 Dec)
+- After sending as Registry, ReqGen opens My Requests with "Request ... sent" instead of a page Registry may not open. "Open as Staff" switches and opens it in one tap.
+
+### App
+- Quick updates: MAKE_QUICK_UPDATE.bat packs new app screens with no new APK and no signing key.
+
 ## 6.4.0 (18 Dec 2026), with the app 4.3.0 (build 15)
 
 Attachments open inside ReqGen, the full paper is read before money moves, Create voucher, one-page voucher printing, and the Barderian App Standard (BAS-1218) for the app. Database step: `database/v6_4_0_upgrade.sql` (adds; drops nothing). The Edge Functions are deployed again (WhatsApp).

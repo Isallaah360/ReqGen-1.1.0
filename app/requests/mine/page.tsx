@@ -9,6 +9,7 @@ import { shortDate, stageKey, stageWords, statusChip } from "@/lib/v4/requestTex
 import { deleteDraft, listDrafts, type DraftRow } from "@/lib/v4/drafts";
 import { confirmDialog } from "@/lib/dialog";
 import { useIdentity } from "@/app/components/v4/useIdentity";
+import { openAsStaff, tracksOnly } from "@/lib/v4/requestLinks";
 import Icon from "@/app/components/v4/Icon";
 import EmptyState from "@/app/components/kit/EmptyState";
 import { useListMotion } from "@/app/components/kit/useListMotion";
@@ -61,6 +62,8 @@ function MyRequests() {
   const params = useSearchParams();
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const asStaff = (path: string) => { setSwitchError(null); openAsStaff(path).catch((e) => setSwitchError(e instanceof Error ? `Could not switch to Staff: ${e.message}` : "Could not switch to Staff.")); };
   const [depts, setDepts] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<View>(() => (params.get("tab") === "drafts" ? "drafts" : "all"));
   const [drafts, setDrafts] = useState<DraftRow[] | null>(null);
@@ -140,6 +143,8 @@ function MyRequests() {
           { href: "/requests/new", label: "New request", icon: "plus", kind: "primary" },
         ]}
       />
+      {params.get("sent") ? <Notice tone="green" title={`Request ${params.get("sent")} sent`}>{tracksOnly(me.role) ? <>You are acting as {me.roleName}, which tracks movement only, so the request opens here in your list. Tap <b>Open as Staff</b> on it to see it in full.</> : <>It is now with the first officer.</>}</Notice> : null}
+      {switchError ? <Notice tone="red">{switchError}</Notice> : null}
       {error ? <Notice tone="red">{error}</Notice> : null}
       <Card>
         <div style={{ padding: "0 12px" }}>
@@ -206,7 +211,8 @@ function MyRequests() {
                       <td className="v4-hide-sm"><div className="v4-track" style={{ margin: 0, width: 110 }}>{[1, 2, 3, 4, 5].map((i) => <i key={i} className={i < n || (paid && i <= n) ? "v4-done" : i === n ? "v4-now" : undefined} />)}</div></td>
                       <td><Chip tone={b === "returned" ? "red" : chip.tone}>{label}</Chip></td>
                       <td className="v4-r">
-                        {b === "returned" ? <Btn small a={{ href: `/requests/${r.id}/edit`, label: "Correct", kind: "primary" }} />
+                        {tracksOnly(me.role) ? <Btn small a={{ onClick: () => asStaff(b === "returned" ? `/requests/${r.id}/edit` : paid ? `/requests/${r.id}/print` : `/requests/${r.id}`), label: "Open as Staff", kind: b === "returned" ? "primary" : "secondary" }} />
+                          : b === "returned" ? <Btn small a={{ href: `/requests/${r.id}/edit`, label: "Correct", kind: "primary" }} />
                           : paid ? <Btn small a={{ href: `/requests/${r.id}/print`, label: "Print", kind: "secondary" }} />
                           : <Btn small a={{ href: `/requests/${r.id}`, label: "Open", kind: "secondary" }} />}
                       </td>

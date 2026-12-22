@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { normalizeRole } from "@/lib/roles";
 import { waitedFor } from "@/lib/v4/requestText";
-import { pvAmount, pvInSigning, pvNowWith, pvStage, type Voucher } from "@/lib/v4/vouchers";
+import { receiverOf, pvAmount, pvInSigning, pvNowWith, pvStage, type Voucher } from "@/lib/v4/vouchers";
 import { remindVoucher, useVouchers } from "@/app/components/v4/useVouchers";
 import Icon from "@/app/components/v4/Icon";
 import { Btn, Chip, Empty, Notice, PageHead, Skeleton, V4Page, naira } from "@/app/components/v4/ui";
@@ -61,7 +61,7 @@ export default function SigningTrackerPage() {
             return (
               <article className="v4-tcard" key={v.id}>
                 <div className="v4-top">
-                  <span><strong>{v.voucher_no}</strong><span>{String(Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : v.payee_name || "-").toUpperCase()}, {v.disbursement_mode || "Transfer"}</span></span>
+                  <span><strong>{v.voucher_no}</strong><span>{String(Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : receiverOf(v).name || "-").toUpperCase()}, {v.disbursement_mode || "Transfer"}</span></span>
                   <b className="v4-num">{naira(pvAmount(v))}</b>
                 </div>
                 <div className="v4-steps5">

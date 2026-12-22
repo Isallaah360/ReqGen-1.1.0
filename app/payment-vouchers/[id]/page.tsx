@@ -9,7 +9,7 @@ import { promptDialog } from "@/lib/dialog";
 import { confirmFresh } from "@/lib/v4/freshConfirm";
 import { nairaExact, nairaInWords } from "@/lib/v4/money";
 import { shortDate, waitedFor } from "@/lib/v4/requestText";
-import { SECTIONS, isManual, pvAmount, pvChip, pvMode, pvStage, pvSteps, type ScheduleLine, type Voucher } from "@/lib/v4/vouchers";
+import { SECTIONS, isManual, pvAmount, pvChip, receiverOf, pvMode, pvStage, pvSteps, type ScheduleLine, type Voucher } from "@/lib/v4/vouchers";
 import { useIdentity } from "@/app/components/v4/useIdentity";
 import { remindVoucher } from "@/app/components/v4/useVouchers";
 import Icon from "@/app/components/v4/Icon";
@@ -45,7 +45,11 @@ function VoucherRecord() {
   const isOfficer = ["account", "accounts", "accountofficer"].includes(role);
   const isAdmin = role === "admin";
   const isAuditor = role === "auditor";
-  const isDG = role === "dg" || role === "directorgeneral";
+  const isRealDG = role === "dg" || role === "directorgeneral";
+  // 6.4.3: while the DG is marked away, the Acting for the DG signs for him
+  const [actingDg, setActingDg] = useState(false);
+  useEffect(() => { void supabase.rpc("reqgen_am_acting_dg").then(({ data }) => setActingDg(!!(data as { acting?: boolean } | null)?.acting && !isRealDG)); }, [isRealDG]);
+  const isDG = isRealDG || actingDg;
 
   const [v, setV] = useState<Voucher | null | undefined>(undefined);
   const [items, setItems] = useState<Item[]>([]);
@@ -201,8 +205,10 @@ function VoucherRecord() {
 
   const chip = pvChip(v.status);
   const amount = pvAmount(v);
-  const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : String(v.payee_name || v.cash_payee_name || "-").toUpperCase();
-  const lastStepPayee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : String(v.payee_name || "Payee").toUpperCase();
+  // 6.4.2: the person who receives the money, not always the requester
+  const rcv = receiverOf(v, schedule);
+  const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "-";
+  const lastStepPayee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "Payee";
   const waitingSince = v.updated_at || v.created_at;
 
   return (
@@ -213,7 +219,7 @@ function VoucherRecord() {
             <Chip tone={chip.tone}>{chip.label}</Chip>
             <h1 className="v4-page-title" style={{ marginTop: 8 }}>{v.voucher_no || "Payment voucher"}</h1>
             <div className="v4-meta">
-              <span>Payee <b>{payee}</b></span>
+              <span>Payee <b>{payee}</b></span>{rcv.differs ? <span>Requested by <b>{rcv.requester}</b></span> : null}
               <span>Mode <b>{pvMode(v)}</b></span>
               <span>Requests <b>{items.length || v.item_count || 1}</b></span>
               <span>Prepared <b>{shortDate(v.prepared_at || v.created_at)}</b>{v.prepared_section ? <>, {v.prepared_section}</> : null}</span>
@@ -269,7 +275,8 @@ function VoucherRecord() {
 
       {myAuthorise ? (
         <section className="v4-action-card v4-card-pad">
-          <h2 className="v4-h2" style={{ marginBottom: 4 }}>Your action: Sign, stamp and authorise</h2>
+          <h2 className="v4-h2" style={{ marginBottom: 4 }}>Your action: Sign, stamp and authorise{actingDg ? " for the DG" : ""}</h2>
+          {actingDg ? <Notice tone="blue" title="You are acting for the DG">The DG is away, so you sign for him. The voucher will show your name and signature with “(for the DG)”.</Notice> : null}
           <p className="v4-help" style={{ margin: "0 0 12px" }}>One touch puts your signature on <b>Authorized By</b> and on the cheque line, places the IET stamp beside your signature, and authorises the payment. Account is told it is ready to pay. You confirm with your fingerprint or 2FA code.</p>
           <div className="v4-stamp-preview">
             <div className="v4-demo">
@@ -281,8 +288,8 @@ function VoucherRecord() {
           </div>
           <CommentBox value={comment} onChange={setComment} />
           <div className="v4-form-actions">
-            <button className="v4-btn v4-btn-secondary" type="button" disabled={busy} onClick={() => void sendBack()}>Send back</button>
-            <button className="v4-btn v4-btn-primary v4-btn-lg" type="button" disabled={busy || !paperRead} title={paperRead ? undefined : "View the full voucher first"} onClick={() => void sign("dg")}><Icon name="fingerprint" />{busy ? "Working…" : "Sign, stamp and authorise"}</button>
+            {!actingDg ? <button className="v4-btn v4-btn-secondary" type="button" disabled={busy} onClick={() => void sendBack()}>Send back</button> : null}
+            <button className="v4-btn v4-btn-primary v4-btn-lg" type="button" disabled={busy || !paperRead} title={paperRead ? undefined : "View the full voucher first"} onClick={() => void sign("dg")}><Icon name="fingerprint" />{busy ? "Working…" : actingDg ? "Sign, stamp and authorise for the DG" : "Sign, stamp and authorise"}</button>
           </div>
         </section>
       ) : null}

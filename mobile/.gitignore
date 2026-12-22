@@ -6,3 +6,4 @@ tools/
 *.aab
 google-services.json*
 ReqGen-screens-*.zip
+ReqGen-screens-*.sql

@@ -38,9 +38,9 @@ export async function remindVoucher(id: string): Promise<{ error: string | null;
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
       body: JSON.stringify({ voucherId: id }),
     });
-    const result = (await response.json()) as { ok: boolean; error?: string; recipients?: Array<{ name: string; sms: string; email: string }> };
+    const result = (await response.json()) as { ok: boolean; error?: string; recipients?: Array<{ name: string; whatsapp?: string; sms: string; email: string }> };
     if (!response.ok || !result.ok) return { error: result.error || "The reminder could not be sent." };
-    return { error: null, sentTo: (result.recipients || []).map((r) => `${r.name} (SMS ${r.sms}, email ${r.email})`).join("; ") };
+    return { error: null, sentTo: (result.recipients || []).map((r) => `${r.name} (${r.whatsapp === "sent" ? "WhatsApp sent, " : ""}SMS ${r.sms}, e-mail ${r.email})`).join("; ") };
   } catch {
     const { error } = await supabase.rpc("reqgen_pv_remind", { p_voucher_id: id });
     return error ? { error: error.message } : { error: null, sentTo: "in the app" };

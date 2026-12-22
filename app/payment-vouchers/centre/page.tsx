@@ -6,7 +6,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { normalizeRole } from "@/lib/roles";
 import { fyOf } from "@/lib/v4/finance";
 import { shortDate } from "@/lib/v4/requestText";
-import { pvAmount, pvChip, pvInSigning, pvNowWith, pvStage, isManual, type Voucher } from "@/lib/v4/vouchers";
+import { receiverOf, pvAmount, pvChip, pvInSigning, pvNowWith, pvStage, isManual, type Voucher } from "@/lib/v4/vouchers";
 import { useIdentity } from "@/app/components/v4/useIdentity";
 import Icon from "@/app/components/v4/Icon";
 import { Select } from "@/app/components/v4/Select";
@@ -50,7 +50,7 @@ function VoucherCentre() {
     const t = q.trim().toLowerCase();
     return inYear.filter((v) =>
       (dept === "all" || v.dept_name === dept) && (mode === "all" || (v.disbursement_mode || "Transfer") === mode) &&
-      (!t || `${v.voucher_no} ${v.payee_name} ${v.narration} ${v.request_no}`.toLowerCase().includes(t)));
+      (!t || `${v.voucher_no} ${v.payee_name} ${receiverOf(v).name} ${v.narration} ${v.request_no}`.toLowerCase().includes(t)));
   }, [inYear, q, dept, mode]);
   const byTab = (t: Tab) => filtered.filter((v) => t === "all" || (t === "signing" ? pvInSigning(v.status) || pvStage(v.status) === "returned" : t === "ready" ? pvStage(v.status) === "ready" : t === "paid" ? pvStage(v.status) === "paid" : pvStage(v.status) === "cancelled"));
   const shown = byTab(tab);
@@ -68,7 +68,7 @@ function VoucherCentre() {
 
   function exportCsv() {
     downloadCsv(`Vouchers_FY_${fyText(fy).replace("/", "-")}.csv`, shown.map((v) => ({
-      Voucher: v.voucher_no || "", Date: shortDate(v.created_at), Payee: v.payee_name || "", Narration: v.narration || "", Department: v.dept_name || "",
+      Voucher: v.voucher_no || "", Date: shortDate(v.created_at), Payee: receiverOf(v).name, Narration: v.narration || "", Department: v.dept_name || "",
       Mode: v.disbursement_mode || "", Amount: pvAmount(v), Status: pvChip(v.status).label, "Now with": pvNowWith(v), "Prepared as": v.prepared_section || "",
     })));
   }
@@ -108,7 +108,7 @@ function VoucherCentre() {
                     <tr key={v.id}>
                       <td><span className="v4-strong">{v.voucher_no || "-"}</span><span className="v4-sub">{shortDate(v.created_at)}{isManual(v) ? ", manual" : ""}</span></td>
                       <td className="v4-r v4-num v4-strong">{naira(pvAmount(v))}</td>
-                      <td data-label="Payee"><span className="v4-strong">{String(v.payee_name || "-").toUpperCase()}</span><span className="v4-sub">{Number(v.item_count || 1) > 1 ? `${v.item_count} requests${Number(v.payee_count || 1) > 1 ? ", Transfer schedule" : ""}` : v.narration || ""}</span></td>
+                      <td data-label="Payee"><span className="v4-strong">{receiverOf(v).name || "-"}</span><span className="v4-sub">{Number(v.item_count || 1) > 1 ? `${v.item_count} requests${Number(v.payee_count || 1) > 1 ? ", Transfer schedule" : ""}` : v.narration || ""}</span></td>
                       <td className="v4-hide-sm v4-hide-md">{v.dept_name || (Number(v.item_count || 1) > 1 ? "Multiple" : "-")}</td>
                       <td className="v4-hide-sm">{v.disbursement_mode || "-"}</td>
                       <td><Chip tone={chip.tone}>{chip.label}</Chip></td>

@@ -3,7 +3,7 @@ import { db, SUPABASE_URL } from "./core";
 import { savePdf } from "./files2";
 import { extractSignatureInk } from "./signatureInk";
 import { DIRECT_CSS, directAnswers, directLetterHtml, directTo, fitDirect, type DirectHist, type DirectPerson } from "./directLetter";
-import type { ScheduleLine, Voucher } from "./vouchers";
+import { receiverOf, type ScheduleLine, type Voucher } from "./vouchers";
 
 /**
  * App 4.1.0: the IET standard A4 documents, made in the app: the request letter (page 2: its comments)
@@ -230,10 +230,12 @@ export async function printVoucher(v: Voucher, items: PvItem[], schedule: Schedu
   const lines = (items.length ? items : [{ request_no: v.request_no, title: v.narration, amount: total, subhead_code: v.subhead_code, subhead_name: v.subhead_name, subhead_id: v.subhead_id }]).slice(0, 10);
   const mode = v.disbursement_mode || "Transfer";
   const one = schedule.length === 1 ? schedule[0] : null;
+  // 6.4.2: the person who receives the money, not always the requester
+  const rcv = receiverOf(v, schedule);
   const disb = mode === "Cheque"
     ? fb("Mode", "Cheque", "q-s4") + fb("Cheque No.", v.cheque_no, "q-s4") + fb("Cheque Date", ukDate(v.cheque_date), "q-s4") + fb("Bank", v.bank_name, "q-s6") + fb("Counter Signed By", v.cheque_counter_signed_by_name, "q-s6")
     : mode === "Cash"
-      ? fb("Mode", "Cash", "q-s4") + fb("Payee Name", v.cash_payee_name || v.payee_name, "q-s8")
+      ? fb("Mode", "Cash", "q-s4") + fb("Payee Name", rcv.name, "q-s8")
       : fb("Mode", schedule.length > 1 ? `Transfer, ${schedule.length} accounts` : "Transfer", "q-s4") + fb("Account Number", one?.account_number || v.transfer_account_number, "q-s4") + fb("Bank", one?.bank_name || v.transfer_bank_name, "q-s4") + fb("Account Name", schedule.length > 1 ? "As listed below" : one?.account_name || v.transfer_account_name, "q-s12");
   const sec = v.prepared_section;
   const page = `<div class="p4-content p4-pv">
@@ -244,11 +246,12 @@ export async function printVoucher(v: Voucher, items: PvItem[], schedule: Schedu
     </div>
     <div class="p4-rule"></div>
     <div class="p4-g12">
-      ${lf("Payee:", Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees, as listed below` : String(v.payee_name || v.cash_payee_name || "").toUpperCase(), "q-s7")}
+      ${lf("Payee:", Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees, as listed below` : rcv.name, "q-s7")}
       ${lf("Request:", multiple ? `${items.length || v.item_count || 0} Requests` : v.request_no || items[0]?.request_no || "", "q-s5")}
       ${lf("Department:", v.dept_name, "q-s7")}
       ${lf("Type:", categoryLabel(v), "q-s5")}
       ${lf("Subhead:", multiple ? "Multiple / As listed below" : `${v.subhead_code || ""} ${v.subhead_name || ""}`.trim(), "q-s12")}
+      ${rcv.differs ? lf("Requested by:", rcv.requester, "q-s12") : ""}
     </div>
     <div class="p4-items">
       <div class="p4-ir q-h"><div class="q-n">No</div><div>Details / Particulars</div><div class="q-m">Amount</div></div>
@@ -262,7 +265,7 @@ export async function printVoucher(v: Voucher, items: PvItem[], schedule: Schedu
       ${sbox("Prepared By", v.prepared_by_name ? `${v.prepared_by_name}, Account Officer${sec ? `, ${sec}` : ""}` : "", sp, ukDate(v.prepared_at))}
       ${sbox("Checked By", v.checked_by_name || "", sc, ukDate(v.checked_at))}
       ${sbox("Authorized By", v.authorized_by_name || "", sa, ukDate(v.authorized_at), true)}
-      ${sbox("Received By", String(v.payee_name || "").toUpperCase(), null, ukDate(v.paid_at || v.paid_on))}
+      ${sbox("Received By", rcv.name, null, ukDate(v.paid_at || v.paid_on))}
       ${sbox("Cheque Signed By", "", null, "")}
       ${sbox("Counter Signed By", v.cheque_counter_signed_by_name || v.counter_signatory_name || "", scs, ukDate(v.cheque_counter_signed_at))}
     </div></div>

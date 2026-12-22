@@ -1,0 +1,31 @@
+{
+  "4.3.1": {
+    "new": [
+      "Registry: Request Tracking now lists payment vouchers too, with Remind."
+    ],
+    "better": [
+      "Reminders now say when WhatsApp was sent."
+    ]
+  },
+  "4.3.2": {
+    "new": [
+      "Registry: Request Tracking now lists payment vouchers too, with Remind."
+    ],
+    "fixed": [
+      "Vouchers show the person who receives the money as the Payee, with the requester under Requested by."
+    ],
+    "better": [
+      "Reminders now say when WhatsApp was sent."
+    ]
+  },
+  "4.3.3": {
+    "new": [
+      "While the DG is away, the Acting for the DG signs payment vouchers for him.",
+      "Registry: a 'The DG is away' button hands the DG's requests to the Acting for the DG.",
+      "Registry: Request Tracking now lists payment vouchers too, with Remind."
+    ],
+    "fixed": [
+      "Vouchers show the person who receives the money as the Payee."
+    ]
+  }
+}

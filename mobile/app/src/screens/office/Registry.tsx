@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Archive as ArchiveIcon, Bell, Check, Download, Plus, Send, Upload } from "lucide-react";
-import { db } from "../../lib/core";
-import { RETENTION, ageDaysOf, ageText, loadCorrespondence, remindRequest, retentionLabel, type Corr, type Track } from "../../lib/registry";
+import { db, fn } from "../../lib/core";
+import { RETENTION, ageDaysOf, ageText, loadCorrespondence, remindRequest, remindVoucher, retentionLabel, type Corr, type Track, type VTrack } from "../../lib/registry";
 import { day, when, withWho } from "../../lib/text";
 import { Body, Chip, Chips, Empty, FormSheet, Head, Item, More, Note, SearchBox, Sheet, Skeleton, toast, useMore } from "../../ui";
-import { Err, Stats, call, rows, useAction, useLoad } from "./kit";
+import { Err, Stats, call, one, rows, useAction, useLoad } from "./kit";
 
 /**
  * App 4.1.0: Registry (PA to the DG). Numbers, dates, offices and people only: Registry never sees what a
@@ -14,6 +14,80 @@ const addYears = (n: number) => { const d = new Date(); d.setFullYear(d.getFullY
 type Move = { step_order: number; stage: string; person: string | null; state: "done" | "now" | "next" | "skipped"; at: string | null };
 
 export function Tracking() {
+  const [view, setView] = useState<"requests" | "vouchers">("requests");
+  return view === "vouchers" ? <VoucherTracking onView={setView} /> : <RequestTracking onView={setView} />;
+}
+
+const VIEWS = [{ k: "requests", label: "Requests" }, { k: "vouchers", label: "Payment vouchers" }];
+
+/** 6.4.1: every payment voucher (from requests or manual) until it is paid, with Remind. */
+function VoucherTracking({ onView }: { onView: (v: "requests" | "vouchers") => void }) {
+  const [q, setQ] = useState("");
+  const { data, error, reload } = useLoad(async () => rows<VTrack>("reqgen_registry_voucher_tracking"), []);
+  const now = Date.now();
+  const list = (data || []).filter((v) => !q.trim() || `${v.voucher_no} ${v.holder_name} ${v.step} ${v.section}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const { shown, more, left } = useMore(list);
+  return (
+    <>
+      <Head title="Request Tracking" />
+      <Body onRefresh={reload}>
+        <Chips label="Track" value="vouchers" onChange={(k) => onView(k as "requests" | "vouchers")} items={VIEWS} />
+        <Note tone="mu">Voucher numbers, steps and who holds them only. Registry never sees amounts or payees.</Note>
+        <Stats items={[{ label: "Vouchers waiting", value: (data || []).length }, { label: "Waiting 3+ days", value: (data || []).filter((v) => ageDaysOf(v.waiting_since, now) >= 3).length, tone: "wa" }]} />
+        <SearchBox value={q} onChange={setQ} placeholder="Search voucher, step or person" />
+        <Err text={error} />
+        {!data ? <Skeleton rows={4} /> : !list.length ? <Empty icon={<Check size={28} />} title="No voucher waiting" text="Every voucher has been paid or closed." /> : shown.map((v) => {
+          const days = ageDaysOf(v.waiting_since, now);
+          return (
+            <Item key={v.id} title={v.voucher_no || "Payment voucher"} sub={`${v.voucher_kind}${v.section ? `, ${v.section}` : ""}`} chip={<Chip tone={days >= 3 ? "er" : days >= 1 ? "wa" : "in"}>{ageText(v.waiting_since, now)}</Chip>}
+              facts={[["Now at", v.step], ["With", v.holder_name || "-"], v.last_reminder ? ["Last reminder", when(v.last_reminder)] : null]}>
+              <button type="button" className="btn bs sm" onClick={async () => { const x = await remindVoucher(v.id); if (x.error) toast(x.error, "er"); else { toast(`Reminder sent to ${x.sentTo}.`); await reload(); } }}><Bell size={16} />Remind</button>
+            </Item>
+          );
+        })}
+        <More more={more} left={left} />
+      </Body>
+    </>
+  );
+}
+
+/** 6.4.3: the DG is away. Registry hands everything waiting for him to the Acting for the DG. */
+type DgStatus = { dg_name: string | null; away: boolean; away_until: string | null; note: string | null; standins: Array<{ id: string; name: string }>; waiting_requests: number; with_standin: number; waiting_vouchers: number };
+function DgAway({ onChanged }: { onChanged: () => Promise<unknown> | void }) {
+  const st = useLoad(async () => one<DgStatus>(await call("reqgen_dg_status")), []);
+  const { busy, err, run } = useAction();
+  const [form, setForm] = useState<{ until: string; note: string } | null>(null);
+  const [bringBack, setBringBack] = useState(false);
+  const d = st.data;
+  if (st.error && !d) return /does not exist|could not find/i.test(st.error) ? null : <Note tone="er">{st.error}</Note>;
+  if (!d) return null;
+  const acting = d.standins?.[0]?.name || null;
+  const tell = async (ids: string[]) => { for (const id of ids.slice(0, 40)) await fn("reqgen-notify", { kind: "event", requestId: id, event: "approval_pending" }).catch(() => null); };
+  return (
+    <>
+      <Item title={`Director General: ${d.away ? "away" : "available"}`} sub={d.away ? `${acting || "Nobody"} acts for the DG${d.away_until ? ` until ${day(d.away_until)}` : ""}` : acting ? `If he travels, ${acting} can act for him` : "Nobody is set to act for the DG yet"}
+        chip={<Chip tone={d.away ? "wa" : "ok"}>{d.away ? "Away" : "Available"}</Chip>}
+        facts={[["Requests", String(d.away ? d.with_standin : d.waiting_requests)], ["Vouchers", String(d.waiting_vouchers)]]}>
+        {d.away
+          ? <button type="button" className="btn bs sm" disabled={busy} onClick={() => void run("mark the DG back", async () => { await call("reqgen_dg_away", { p_away: false, p_until: null, p_note: null, p_bring_back: bringBack }); }, "The DG is marked back.", async () => { await st.reload(); await onChanged(); })}><Check size={16} />The DG is back</button>
+          : <button type="button" className="btn bp sm" disabled={busy || !acting} onClick={() => setForm({ until: "", note: "Travelling" })}><Send size={16} />The DG is away</button>}
+      </Item>
+      {d.away ? <button type="button" className="cell" role="checkbox" aria-checked={bringBack} onClick={() => setBringBack(!bringBack)}><span className={`box${bringBack ? " on" : ""}`} aria-hidden="true">{bringBack ? <Check size={15} strokeWidth={3} /> : null}</span><span className="t"><b>When he is back, give him the requests not yet treated</b></span></button> : null}
+      {!d.away && !acting ? <Note tone="wa">The Super Admin adds the Acting for the DG in Routing Engine › Backups › DG.</Note> : null}
+      <Err text={err} />
+      <FormSheet open={!!form} title="The DG is away" sub={`Everything waiting for the DG goes now to ${acting || "the Acting for the DG"}, who signs vouchers for the DG. He is told by WhatsApp, SMS or e-mail.`}
+        onClose={() => setForm(null)} busy={busy} saveLabel={`Hand over to ${acting || "him"}`}
+        onSave={() => { const f = form; if (!f) return; void run("hand the DG's work to the Acting for the DG", async () => { const out = one<{ request_ids?: string[] }>(await call("reqgen_dg_away", { p_away: true, p_until: f.until || null, p_note: f.note || null, p_bring_back: false })); await tell(out?.request_ids || []); }, `Handed over to ${acting}.`, async () => { setForm(null); await st.reload(); await onChanged(); }); }}>
+        {form ? <>
+          <label><span className="lbl">Back on (optional)</span><input className="inp" type="date" value={form.until} onChange={(e) => setForm({ ...form, until: e.target.value })} /></label>
+          <label><span className="lbl">Reason</span><input className="inp" maxLength={80} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
+        </> : null}
+      </FormSheet>
+    </>
+  );
+}
+
+function RequestTracking({ onView }: { onView: (v: "requests" | "vouchers") => void }) {
   const [q, setQ] = useState("");
   const [late, setLate] = useState(false);
   const [open, setOpen] = useState<Track | null>(null);
@@ -25,6 +99,8 @@ export function Tracking() {
     <>
       <Head title="Request Tracking" />
       <Body onRefresh={reload}>
+        <Chips label="Track" value="requests" onChange={(k) => onView(k as "requests" | "vouchers")} items={VIEWS} />
+        <DgAway onChanged={reload} />
         <Note tone="mu">Numbers and who holds them only. Registry never sees what a request says.</Note>
         <Stats items={[{ label: "On the move", value: (data || []).length }, { label: "Waiting 3+ days", value: (data || []).filter((r) => ageDaysOf(r.waiting_since, now) >= 3).length, tone: "wa" }]} />
         <Chips label="Show" value={late ? "late" : "all"} onChange={(k) => setLate(k === "late")} items={[{ k: "all", label: "All" }, { k: "late", label: "Waiting 3+ days" }]} />

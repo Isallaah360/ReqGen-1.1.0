@@ -1,4 +1,5 @@
 "use client";
+import { receiverOf } from "@/lib/v4/vouchers";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
@@ -64,7 +65,7 @@ export default function VouchersToSignPage() {
                     <tr key={r.id}>
                       <td><span className="v4-strong">{r.voucher_no || "-"}</span><span className="v4-sub">{r.request_no || "Manual voucher"}</span></td>
                       <td className="v4-r v4-num v4-strong">{naira(r.amount)}</td>
-                      <td data-label="Payee">{r.payee_name || "-"}</td>
+                      <td data-label="Payee">{receiverOf(r as Row & { transfer_account_name?: string | null; cash_payee_name?: string | null }).name || "-"}</td>
                       <td className="v4-hide-sm">{r.disbursement_mode || "-"}</td>
                       <td><Chip tone={stepTone(step)}>{step}</Chip></td>
                       <td className="v4-hide-sm"><Chip tone={days >= 3 ? "red" : days >= 1 ? "amber" : "green"}>{waitedFor(r.created_at)}</Chip></td>

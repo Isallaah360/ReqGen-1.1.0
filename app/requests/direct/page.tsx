@@ -8,6 +8,8 @@ import { formatAmountInput, nairaExact, nairaInWords, parseAmount } from "@/lib/
 import { confirmDialog } from "@/lib/dialog";
 import { confirmWithCode } from "@/lib/codeConfirm";
 import { alertPeople } from "@/lib/v4/alerts";
+import { tracksOnly } from "@/lib/v4/requestLinks";
+import { useIdentity } from "@/app/components/v4/useIdentity";
 import Icon from "@/app/components/v4/Icon";
 import { Select } from "@/app/components/v4/Select";
 import { Notice, PageHead, Skeleton, V4Page } from "@/app/components/v4/ui";
@@ -32,6 +34,7 @@ function cleanFileName(name: string) {
 export default function DirectRequestPage() {
   const router = useRouter();
   const [ready, setReady] = useState(false);
+  const who = useIdentity();
   const [me, setMe] = useState<{ id: string; full_name: string | null; signature_url: string | null } | null>(null);
   const [depts, setDepts] = useState<Dept[]>([]);
   const [deptId, setDeptId] = useState("");
@@ -134,7 +137,7 @@ export default function DirectRequestPage() {
       }
       const told = await alertPeople(id, "waiting");
       setMsg({ tone: "green", text: `Sent to ${chosen.length === 1 ? names[0] : `${chosen.length} people`}.${told.error ? ` ${told.error}` : " Each got an SMS, an e-mail and an app notice."}` });
-      window.setTimeout(() => router.push(`/requests/${id}`), 1400);
+      window.setTimeout(() => router.push(tracksOnly(who.role) ? `/requests/mine?sent=${encodeURIComponent(id)}` : `/requests/${id}`), 1400);
     } catch (e) {
       setMsg({ tone: "red", text: e instanceof Error ? e.message : "The request could not be sent." });
     } finally {

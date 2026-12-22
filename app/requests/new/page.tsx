@@ -12,6 +12,7 @@ import { formatAmountInput, nairaExact, nairaInWords, parseAmount } from "@/lib/
 import { deleteDraft, loadDraft, saveDraft } from "@/lib/v4/drafts";
 import { confirmDialog } from "@/lib/dialog";
 import { useIdentity } from "@/app/components/v4/useIdentity";
+import { afterSendHref } from "@/lib/v4/requestLinks";
 import Icon from "@/app/components/v4/Icon";
 import { Select, type SelectOption } from "@/app/components/v4/Select";
 import { Notice, PageHead, Skeleton, V4Page } from "@/app/components/v4/ui";
@@ -474,7 +475,7 @@ function NewRequest() {
         window.parent.postMessage({ type: "reqgen-request-created", requestId }, window.location.origin);
         return;
       }
-      router.push(`/requests/${requestId}?updated=${Date.now()}`);
+      router.push(afterSendHref(requestId, who.role, requestNo));
     } catch (e) {
       setMsg({ tone: "red", text: errorText(e) });
     } finally {

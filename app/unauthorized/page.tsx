@@ -1,16 +1,34 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import PublicAuthShell from "../components/PublicAuthShell";
 import Icon from "../components/v4/Icon";
 import { Notice } from "../components/v4/ui";
+import { openAsStaff, requestIdFromPath, tracksOnly } from "@/lib/v4/requestLinks";
 
 async function signOut() {
   await supabase.auth.signOut();
   window.location.assign("/login");
+}
+
+function RequestAsTracker({ page, role }: { page: string; role: string }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const name = role.toLowerCase() === "padg" ? "PA to the DG" : "Registry";
+  return (
+    <PublicAuthShell title="Open this request as Staff" subtitle={`You are acting as ${name}. ${name} tracks where requests are, but does not open what is inside them.`} showHomeLink={false}>
+      <div className="v4-auth-form">
+        <Notice tone="blue" title="Is it your own request?">Switch to Staff to open it in full. If it is not yours, Staff will not open it either.</Notice>
+        {err ? <Notice tone="red">{err}</Notice> : null}
+        <button className="v4-btn v4-btn-primary v4-btn-lg v4-btn-block" type="button" disabled={busy} onClick={() => { setBusy(true); setErr(null); openAsStaff(page).catch((e) => { setErr(e instanceof Error ? `Could not switch to Staff: ${e.message}` : "Could not switch to Staff."); setBusy(false); }); }}><Icon name="user" />{busy ? "Switching…" : "Open as Staff"}</button>
+        <Link className="v4-btn v4-btn-secondary v4-btn-lg v4-btn-block" href="/requests/mine"><Icon name="file" />My Requests</Link>
+        <Link className="v4-btn v4-btn-ghost v4-btn-lg v4-btn-block" href="/registry/tracking"><Icon name="dashboard" />Back to Request Tracking</Link>
+      </div>
+    </PublicAuthShell>
+  );
 }
 
 function Content() {
@@ -46,6 +64,9 @@ function Content() {
       </PublicAuthShell>
     );
   }
+
+  // 6.4.1: Registry or the PA to the DG opening a request (often their own, just sent)
+  if (tracksOnly(role) && requestIdFromPath(page)) return <RequestAsTracker page={page} role={role} />;
 
   return (
     <PublicAuthShell title="This page is not open to you" subtitle={page ? `Your position cannot open ${page}.` : "Your position cannot open the page you asked for."} showHomeLink={false}>

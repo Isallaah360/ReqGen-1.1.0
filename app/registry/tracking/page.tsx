@@ -12,6 +12,8 @@ import PrivacyBar from "@/app/components/v4/PrivacyBar";
 import { Select } from "@/app/components/v4/Select";
 import { Chip, Notice, PageHead, Pager, Skeleton, Stats, V4Page, type StatItem } from "@/app/components/v4/ui";
 import { useCelebrate } from "@/app/components/v4/Motion";
+import RegistryVouchers from "@/app/components/v4/RegistryVouchers";
+import DgAwayCard from "@/app/components/v4/DgAwayCard";
 
 type Move = { step_order: number; stage: string; person: string | null; state: "done" | "now" | "next" | "skipped"; at: string | null };
 type Summary = { generated: number; signed: number; paid: number; returned: number };
@@ -103,9 +105,10 @@ export default function RequestTrackingPage() {
 
   return (
     <V4Page>
-      <PageHead title="Request Tracking" sub="Where every request is now, today’s movement, and one-tap reminders by in-app alert, SMS and email."
+      <PageHead title="Request Tracking" sub="Where every request and payment voucher is now, today’s movement, and one-tap reminders by in-app alert, WhatsApp, SMS and e-mail."
         actions={[{ label: "Export Excel", icon: "download", kind: "secondary", disabled: !shown.length, onClick: () => downloadXlsx("Request_Tracking", [{ name: "Tracking", title: "ReqGen: Request tracking (numbers only)", rows: shown.map((r) => ({ Request: r.request_no || "", Office: r.office, "Now at": stageTitle(r.stage), Officer: r.owner_name, Waiting: ageText(r.waiting_since, now), "Last reminder": r.last_reminder ? new Date(r.last_reminder).toLocaleString("en-GB") : "" })) }]) }]} />
       <PrivacyBar />
+      <DgAwayCard onChanged={() => void load()} />
       {error ? <Notice tone="red">{error}</Notice> : null}
       {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
       <section className="v4-card v4-card-pad">
@@ -179,6 +182,7 @@ export default function RequestTrackingPage() {
           ) : <p className="v4-muted" style={{ margin: 0 }}>Tap a request to see its journey.</p>}
         </section>
       </div>
+      <RegistryVouchers now={now} />
 
       {/* daily summary — printed on one A4 page */}
       <div style={{ position: "absolute", left: -10000, top: 0 }} aria-hidden="true">

@@ -40,9 +40,9 @@ export async function remindRequest(id: string): Promise<{ error: string | null;
   if (!token) return { error: "Your session has expired. Please sign in again." };
   try {
     const res = await fetch("/api/registry/remind", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ requestId: id }) });
-    const out = (await res.json()) as { ok: boolean; error?: string; recipient?: string | null; sms?: string; email?: string };
+    const out = (await res.json()) as { ok: boolean; error?: string; recipient?: string | null; whatsapp?: string; sms?: string; email?: string };
     if (!res.ok || !out.ok) return { error: out.error || "The reminder could not be sent." };
-    return { error: null, sentTo: out.recipient ? `${out.recipient} (in-app, SMS ${out.sms}, email ${out.email})` : "the officer" };
+    return { error: null, sentTo: out.recipient ? `${out.recipient} (in-app${out.whatsapp === "sent" ? ", WhatsApp sent" : ""}, SMS ${out.sms}, e-mail ${out.email})` : "the officer" };
   } catch {
     const { data, error } = await supabase.rpc("reqgen_request_remind", { p_request_id: id, p_automatic: false });
     return error ? { error: error.message } : { error: null, sentTo: `${(data as { sent_to?: string } | null)?.sent_to || "the officer"} (in-app)` };
@@ -63,3 +63,30 @@ export const RETENTION = [
   { value: "Contracts and agreements — 10 years", label: "Contracts and agreements, 10 years", years: 10 },
   { value: "Board minutes and deeds — permanent", label: "Board minutes and deeds, permanent", years: 0 },
 ];
+
+/** 6.4.3: the DG is away. Registry (or the Super Admin) hands his work to the Acting for the DG. */
+export type DgStatus = { dg_id: string | null; dg_name: string | null; away: boolean; away_until: string | null; note: string | null; standins: Array<{ id: string; name: string }>; waiting_requests: number; with_standin: number; waiting_vouchers: number };
+export type DgAwayResult = { away: boolean; acting_id?: string; acting_name?: string; moved: number; request_ids: string[]; vouchers?: number; until?: string | null };
+
+export async function loadDgStatus(): Promise<{ data: DgStatus | null; error: string | null }> {
+  const { data, error } = await supabase.rpc("reqgen_dg_status");
+  if (error) return { data: null, error: /does not exist|could not find/i.test(error.message) ? "This needs the database step v6_4_3_dg_away.sql." : error.message };
+  return { data: data as DgStatus, error: null };
+}
+
+export async function setDgAway(away: boolean, until: string | null, note: string | null, bringBack = false): Promise<{ data: DgAwayResult | null; error: string | null; told: number }> {
+  const { data, error } = await supabase.rpc("reqgen_dg_away", { p_away: away, p_until: until || null, p_note: note || null, p_bring_back: bringBack });
+  if (error) return { data: null, error: error.message.replace(/^REQGEN_INPUT:\s*/, ""), told: 0 };
+  const out = data as DgAwayResult;
+  // the new holder gets the usual "approval required" notice (WhatsApp, SMS or e-mail) for each request
+  let told = 0;
+  const { data: session } = await supabase.auth.getSession();
+  const token = session.session?.access_token;
+  if (token) {
+    for (const id of (out.request_ids || []).slice(0, 40)) {
+      const res = await fetch("/api/notifications/sms/request-event", { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ requestId: id, event: "approval_pending" }) }).catch(() => null);
+      if (res?.ok) told += 1;
+    }
+  }
+  return { data: out, error: null, told };
+}
