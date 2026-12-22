@@ -1,3 +1,4 @@
+import { setSoundOn, sound, soundOn } from "../lib/sound";
 import { useEffect, useState } from "react";
 import { Bell, Download, Fingerprint, Info, KeyRound, LogOut, PenLine, ShieldCheck, UserRound } from "lucide-react";
 import { FROM_PLAY, PLAY_URL, appVersion, downloadAndInstall, finger, newerRelease, onResume, pin, type Release } from "../lib/native";
@@ -54,6 +55,8 @@ export default function SettingsScreen() {
             <button key={t} type="button" role="radio" aria-selected={theme === t} aria-checked={theme === t} onClick={() => setTheme(t)}>{t === "system" ? "Match phone" : t === "light" ? "Light" : "Dark"}</button>
           ))}
         </div>
+        <div className="sect"><b>Sounds</b></div>
+        <SoundSwitch />
         <div className="grp">
           <Cell icon={<ShieldCheck size={18} />} iconTone="in" title="Security and phones" sub="2FA, fingerprint, phones set up" right={<Chev />} onClick={() => push(<Security />)} />
           <Cell icon={<ListChecks size={18} />} iconTone="in" title="Setup guide" sub="The steps that make an account ready" right={<Chev />} onClick={() => push(<SetupGuide />)} />
@@ -178,5 +181,17 @@ function UpdateSheet({ open, onClose, rel }: { open: boolean; onClose: () => voi
         }}><Download size={18} />Download and install</button>
       ) : <button type="button" className="btn bs block" onClick={() => setStop(true)}>Cancel</button>}
     </Sheet>
+  );
+}
+
+/** 6.4.5: soft sounds for actions, on or off on this phone. */
+function SoundSwitch() {
+  const [on, setOn] = useState(soundOn());
+  return (
+    <div className="seg" role="radiogroup" aria-label="Sounds">
+      {([true, false] as const).map((v) => (
+        <button key={String(v)} type="button" role="radio" aria-selected={on === v} aria-checked={on === v} onClick={() => { setSoundOn(v); setOn(v); if (v) sound("done"); }}>{v ? "On" : "Off"}</button>
+      ))}
+    </div>
   );
 }

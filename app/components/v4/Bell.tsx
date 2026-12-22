@@ -1,5 +1,6 @@
 "use client";
 
+import { sound } from "@/lib/sound";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -86,6 +87,7 @@ export default function Bell({ userId, pendingApprovalCount, onUnread }: { userI
           if (needsAction) setAttention((cur) => cur ?? needsAction);
           setToasts((cur) => [...fresh.filter((n) => n !== needsAction), ...cur].slice(0, 3));
           setRing(Date.now()); // the bell rings once
+          sound("notify");
 
         }
       }

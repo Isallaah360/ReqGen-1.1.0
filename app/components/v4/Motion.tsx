@@ -1,5 +1,6 @@
 "use client";
 
+import { sound } from "@/lib/sound";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { clearToast, toast } from "@/lib/toast";
@@ -98,6 +99,7 @@ export function SavedHost() {
         toast({ text: c.line && c.line.length < 120 ? c.line.replace(/^\u2713\s*/, "") : c.title });
         return;
       }
+      sound("success");
       clearToast();
       setLeaving(false);
       setShown({ ...c, key: Date.now() });

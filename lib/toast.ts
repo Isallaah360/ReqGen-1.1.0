@@ -9,6 +9,8 @@
  * and then leaves. Clicks pass through everything except its own button.
  * Drawn by <ToastHost /> (mounted once in app/layout.tsx).
  */
+import { sound } from "@/lib/sound";
+
 export type ToastTone = "info" | "success" | "error";
 export type Toast = { id: number; text: string; tone: ToastTone; undo?: () => void; undoLabel?: string };
 
@@ -18,6 +20,7 @@ let nextId = 1;
 export function toast(t: { text: string; tone?: ToastTone; undo?: () => void; undoLabel?: string }) {
   if (typeof window === "undefined") return;
   const detail: Toast = { id: nextId++, text: t.text, tone: t.tone || "success", undo: t.undo, undoLabel: t.undoLabel };
+  sound(detail.tone === "error" ? "error" : detail.tone === "info" ? "tap" : "done");
   window.dispatchEvent(new CustomEvent<Toast>(TOAST_EVENT, { detail }));
 }
 

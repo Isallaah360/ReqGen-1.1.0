@@ -1,5 +1,13 @@
 # ReqGen changelog
 
+## 6.4.5 (22 Dec 2026), with the app screens 4.3.5 (quick update, no new APK)
+
+No database step. Touches after 6.4.4 went live (owner, 22 Dec):
+- The "Acting as" button in the top bar now shows the position clearly (its text was white on the light bar).
+- "Developed by Barderian Enterprises" in every footer now carries the Barderian logo and opens barderians.com.ng.
+- Registry's dashboard: "Registry at a glance": requests and vouchers waiting, those waiting 3 days or more, today's movement, the DG's status, and each waiting request and voucher with where it is, with whom, for how long, and Remind. Numbers, offices and people only.
+- Soft sounds for actions (website and app): sent, approved and paid; saved; errors; new notifications. Made by the browser itself, no files. Off in the account menu (website) or Settings (app).
+
 ## 6.4.4 (22 Dec 2026), with the app screens 4.3.4 (quick update, no new APK)
 
 Includes 6.4.1 to 6.4.3. Database steps: `database/v6_4_4_voucher_payee.sql` and `database/v6_4_4_part2_security_dg.sql` (replace functions; one check rule replaced; nothing dropped).

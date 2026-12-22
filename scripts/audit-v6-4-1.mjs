@@ -6,7 +6,7 @@ let failures = 0;
 const check = (label, ok) => { console.log(`${ok ? "PASS" : "FAIL"}  ${label}`); if (!ok) failures += 1; };
 
 const pkg = JSON.parse(read("package.json"));
-check("Website 6.4.x; app APK still 4.3.0 (build 15); screens 4.3.x", /^6\.4\.[1-4]$/.test(pkg.version) && read("lib/version.ts").includes(`REQGEN_SEMVER = "${pkg.version}"`) && /REQGEN_VERSION_NAME=4\.3\.0/.test(read("mobile/version.properties")) && /REQGEN_SCREENS_VERSION=4\.3\.[1-4]/.test(read("mobile/version.properties")));
+check("Website 6.4.x; app APK still 4.3.0 (build 15); screens 4.3.x", /^6\.4\.[1-9]$/.test(pkg.version) && read("lib/version.ts").includes(`REQGEN_SEMVER = "${pkg.version}"`) && /REQGEN_VERSION_NAME=4\.3\.0/.test(read("mobile/version.properties")) && /REQGEN_SCREENS_VERSION=4\.3\.[1-9]/.test(read("mobile/version.properties")));
 
 const sql = read("database/v6_4_1_registry_watch.sql");
 check("Database: nothing dropped except its own triggers before re-creating them", !/drop\s+(table|function|policy|column|schema)/i.test(sql) && (sql.match(/drop trigger if exists/g) || []).length === 2);
@@ -72,6 +72,13 @@ check("6.4.4: Request Tracking shows Direct requests with their receiver; answer
 check("6.4.4: Ribbon website in IET gold; Glass look retired", read("app/layout.tsx").includes('import "./v4/v644-ribbon.css";') && read("app/components/v4/AppFrame.tsx").includes("rb-side") && !read("app/components/v4/AppFrame.tsx").includes("applyLook("));
 const noPhone = ["app/components/v4/AppFrame.tsx", "app/components/PublicAuthShell.tsx", "app/components/v4/PhoneNav.tsx", "mobile/app/src/screens/Me.tsx"].every((f) => !/0803\s?119\s?7746|2348031197746/.test(read(f)));
 check("6.4.4: the developer's phone number is shown nowhere; WhatsApp opens through /go/whatsapp", noPhone && read("app/go/whatsapp/route.ts").includes("wa.me"));
+
+// ---- 6.4.5: touches after 6.4.4 went live ----------------------------------------------------------------
+const rib = read("app/v4/v644-ribbon.css"), fr = read("app/components/v4/AppFrame.tsx");
+check("6.4.5: Acting as reads clearly in the light top bar", rib.includes(".rb-top .v4-acting-txt strong"));
+check("6.4.5: Developed by Barderian Enterprises carries the logo and opens barderians.com.ng", (fr.match(/className="rb-dev" href="https:\/\/barderians\.com\.ng"/g) || []).length === 2);
+check("6.4.5: Registry at a glance on the dashboard, with Remind, never titles or amounts", read("app/dashboard/page.tsx").includes("<RegistryGlance />") && !/title|amount/.test(read("app/components/v4/RegistryGlance.tsx").replace(/aria-label|<title>|rgx-title/g, "").match(/\b(r|v)\.(title|amount)\b/g)?.join("") || ""));
+check("6.4.5: action sounds on the website and in the app, with an off switch", read("lib/sound.ts") === read("mobile/app/src/lib/sound.ts") && read("lib/toast.ts").includes("sound(") && fr.includes("<SoundItem />") && read("mobile/app/src/screens/Me.tsx").includes("<SoundSwitch />"));
 
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll ReqGen 6.4.1 checks passed.");
 process.exit(failures ? 1 : 0);

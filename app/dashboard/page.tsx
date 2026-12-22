@@ -1,5 +1,6 @@
 "use client";
 
+import RegistryGlance from "@/app/components/v4/RegistryGlance";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
@@ -156,6 +157,8 @@ export default function DashboardPage() {
       />
       <UpdateCard />
       <Stats items={stats} label="Today" />
+      {/* 6.4.5: Registry sees every request and voucher at a glance, with Remind, on the dashboard */}
+      {me.ready && ["registry", "padg"].includes(String(me.role || "").toLowerCase()) ? <RegistryGlance /> : null}
       {/* v4.6.11 phones: every page that is not a tab opens from Home (brief §5) */}
       {me.ready ? (
         <section className="v4-card v4-more-card" aria-labelledby="v4-more-title">

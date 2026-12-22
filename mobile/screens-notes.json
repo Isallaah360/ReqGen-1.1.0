@@ -41,5 +41,17 @@
     "fixed": [
       "The voucher shows the payee Account chose, with Requested by when it is someone else."
     ]
+  },
+  "4.3.5": {
+    "new": [
+      "Soft sounds for actions (switch them off in Settings, Sounds)."
+    ],
+    "better": [
+      "The DG sees each request at a glance, with one Approve.",
+      "Confirm with your fingerprint, or the WhatsApp code."
+    ],
+    "fixed": [
+      "The voucher shows the payee Account chose."
+    ]
   }
 }

@@ -16,6 +16,7 @@ import { REQGEN_VERSION } from "@/lib/version";
 import { subscribeActivity } from "@/lib/activity";
 import { confirmDialog } from "@/lib/dialog";
 import Icon from "./Icon";
+import { setSoundOn, sound, soundOn } from "@/lib/sound";
 import Bell from "./Bell";
 import { SavedHost } from "./Motion";
 import RoleSelect, { positionName } from "./RoleSelect";
@@ -134,12 +135,23 @@ function AvatarMenu({ me, onSignOut }: { me: Identity; onSignOut: () => void }) 
           <Link role="menuitem" href="/profile" onClick={() => setOpen(false)}><Icon name="user" />My Account</Link>
           <Link role="menuitem" href="/profile/security" onClick={() => setOpen(false)}><Icon name="lock" />Security &amp; Devices</Link>
           <button role="menuitem" type="button" onClick={() => applyTheme(next)}><Icon name={mode === "dark" ? "moon" : mode === "light" ? "sun" : "monitor"} />Appearance: {THEME_LABEL[mode]}</button>
-          {/* 6.3.1: Royal Blue (default) or Glass, kept on this device */}
+          <SoundItem />
           <Link role="menuitem" href="/docs" onClick={() => setOpen(false)}><Icon name="help" />Help</Link>
           <button role="menuitem" type="button" className="v4-danger" onClick={() => { setOpen(false); onSignOut(); }}><Icon name="logout" />Sign out</button>
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** 6.4.5: action sounds on or off, kept on this device. */
+function SoundItem() {
+  const [on, setOn] = useState(true);
+  useEffect(() => { queueMicrotask(() => setOn(soundOn())); }, []);
+  return (
+    <button role="menuitem" type="button" onClick={() => { const v = !on; setSoundOn(v); setOn(v); if (v) sound("done"); }}>
+      <Icon name="bell" />Sounds: {on ? "On" : "Off"}
+    </button>
   );
 }
 
@@ -400,7 +412,7 @@ export default function AppFrame({ children }: { children: ReactNode }) {
         </main>
         <footer className="rb-foot">
           <span>Islamic Education Trust, ReqGen {REQGEN_VERSION}. <Link href="/docs">Help</Link> <Link href="/docs#privacy">Privacy</Link> <Link href="/credits">Credits</Link></span>
-          <span>Developed by Barderian Enterprises</span>
+          <a className="rb-dev" href="https://barderians.com.ng" target="_blank" rel="noreferrer"><Image src="/v4/be-logo.png" alt="" width={22} height={22} />Developed by <b>Barderian Enterprises</b></a>
         </footer>
       </div>
       <SavedHost />
@@ -418,7 +430,7 @@ function Clock() {
     return () => window.clearInterval(t);
   }, []);
   if (!now) return <span className="rb-clock" aria-hidden="true" />;
-  return <span className="rb-clock">{now.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, {now.toLocaleTimeString("en-NG", { hour: "numeric", minute: "2-digit", hour12: true })}</span>;
+  return <span className="rb-clock">{now.toLocaleDateString("en-NG", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}, {now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })}</span>;
 }
 
 /**
@@ -461,7 +473,7 @@ export function SiteFooter() {
           </div>
         </div>
       </div>
-      <div className="rb-foot-bottom"><span>© {new Date().getFullYear()} Islamic Education Trust. All rights reserved.</span><span>ReqGen {REQGEN_VERSION}</span><span>Developed by Barderian Enterprises</span></div>
+      <div className="rb-foot-bottom"><span>© {new Date().getFullYear()} Islamic Education Trust. All rights reserved.</span><span>ReqGen {REQGEN_VERSION}</span><a className="rb-dev" href="https://barderians.com.ng" target="_blank" rel="noreferrer"><Image src="/v4/be-logo.png" alt="" width={20} height={20} />Developed by <b>Barderian Enterprises</b></a></div>
     </footer>
   );
 }

@@ -15,7 +15,7 @@ check("Website: the new look loads last, after the older skins", layout.indexOf(
 check("Website: colours come from the IET logo (no purple)", ["#31A8E0", "#F9A11F", "#F47824", "#EF3F27"].every((c) => css.toUpperCase().includes(c)) && !/#(8b5cf6|7c3aed|a855f7|6d28d9|9333ea)/i.test(css));
 check("Website: no sideways scroll on phones (long buttons wrap)", /white-space:\s*normal/.test(css));
 const siteFooter = frame.slice(frame.indexOf("export function SiteFooter"));
-check("Website: IET brand for staff; Barderian only as developer, in the footer", siteFooter.includes("Developed by Barderian Enterprises") && frame.includes("<small>Islamic Education Trust</small>") && !shell.includes("Barderian"));
+check("Website: IET brand for staff; Barderian only as developer, in the footer", siteFooter.includes("Developed by <b>Barderian Enterprises</b>") && frame.includes("<small>Islamic Education Trust</small>") && !shell.includes("Barderian"));
 
 const a4 = read("mobile/app/src/lib/a4.ts");
 check("App: the A4 papers follow the website's IET print templates", ["SUB-HEAD:", "Request for Fund", "ALLOCATION B/D:", "Payment Voucher", "Amount in Words", "Disbursement Details", "Certification / Approval / Receipt", "Building Bridges"].every((k) => a4.includes(k)));

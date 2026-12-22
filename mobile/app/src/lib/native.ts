@@ -1,4 +1,5 @@
 /// <reference path="../globals.d.ts" />
+import { sound } from "./sound";
 import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { App } from "@capacitor/app";
@@ -10,8 +11,9 @@ import { APP_VERSION, db, isNative, store } from "./core";
 /** Short vibrations on actions that matter. */
 export const buzz = {
   tap: () => { if (isNative()) void Haptics.impact({ style: ImpactStyle.Light }).catch(() => null); },
-  ok: () => { if (isNative()) void Haptics.notification({ type: NotificationType.Success }).catch(() => null); },
-  bad: () => { if (isNative()) void Haptics.notification({ type: NotificationType.Error }).catch(() => null); },
+  // 6.4.5: a soft sound with each success and error (switch off in Settings)
+  ok: () => { sound("success"); if (isNative()) void Haptics.notification({ type: NotificationType.Success }).catch(() => null); },
+  bad: () => { sound("error"); if (isNative()) void Haptics.notification({ type: NotificationType.Error }).catch(() => null); },
 };
 
 /** The status bar follows light and dark, readable on Android 15 and newer. */
