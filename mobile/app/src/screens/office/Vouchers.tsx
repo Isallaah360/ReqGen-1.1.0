@@ -3,7 +3,7 @@ import { Bell, Check, CornerUpLeft, Eye, FileText, Paperclip, PenLine, Printer, 
 import { db, office, plainError } from "../../lib/core";
 import { fmtAmount, kb, parseAmount } from "../../lib/files";
 import { day, naira, when } from "../../lib/text";
-import { SECTIONS, isManual, pvAmount, pvChip, receiverOf, pvMode, pvNowWith, pvStage, pvSteps, type ScheduleLine, type Voucher } from "../../lib/vouchers";
+import { SECTIONS, isManual, isMultiple, multipleLabel, pvAmount, pvChip, receiverOf, pvMode, pvNowWith, pvStage, pvSteps, type ScheduleLine, type Voucher } from "../../lib/vouchers";
 import { payeeKey, payeeName, payeeOk, payeeWire, upperName, type PayeeChoice, type StaffPerson } from "../../lib/payee";
 import { ACCOUNT_COLUMNS, NIGERIAN_BANKS, SUBHEAD_COLUMNS, accountAvailable, accountName, subheadLabel, subheadLeft, type Account, type Subhead } from "../../lib/finance";
 import { printRequest, printVoucher, type Preview } from "../../lib/a4";
@@ -112,10 +112,17 @@ async function loadRecord(id: string) {
     c.from("payment_voucher_counter_signatories").select("full_name,signatory_type").eq("is_active", true).order("full_name"),
     c.from("reqgen_pv_attachments").select("id,file_name,file_path,uploaded_by_label,created_at").eq("voucher_id", id).order("created_at"),
   ]);
+  // 4.3.6 (website 6.4.7): has this person opened the list of a Multiple voucher?
+  let listOpened = false;
+  if (isMultiple(v)) {
+    const uid = (await c.auth.getSession()).data.session?.user.id;
+    const o = uid ? await c.from("reqgen_pv_list_opens").select("user_id").eq("voucher_id", id).eq("user_id", uid).maybeSingle() : null;
+    listOpened = !!o && !o.error && !!o.data;
+  }
   return {
     v, items: (it.data || []) as Item[], hist: ((h.data || []) as Hist[]).slice().reverse(), schedule: (s.data || []) as ScheduleLine[],
     counters: ((cs.data || []) as Array<{ full_name: string; signatory_type: string | null }>).filter((x) => !x.signatory_type || /counter/i.test(x.signatory_type)).map((x) => x.full_name),
-    files: (files.data || []) as PvFile[],
+    files: (files.data || []) as PvFile[], listOpened,
   };
 }
 async function printById(id: string) {
@@ -137,7 +144,7 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   const buildPaper = useCallback(async (p: Preview) => { const r = await loadRecord(id); await printVoucher(r.v, r.items, r.schedule, p); }, [id]);
   if (error && !data) return <><Head title="Voucher" /><Body><Note tone="er">{error}</Note></Body></>;
   if (!data) return <><Head title="Voucher" /><Body><Skeleton rows={5} /></Body></>;
-  const { v, items, hist, schedule, counters, files } = data;
+  const { v, items, hist, schedule, counters, files, listOpened } = data;
   const stage = pvStage(v.status);
   const chip = pvChip(v.status);
   const isPreparer = v.prepared_by === me.id;
@@ -155,8 +162,14 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
   const signKind = myCheck ? "check" : myCounter ? "counter" : myAuthorise ? "dg" : null;
   // 6.4.2: the person who receives the money, not always the requester
   const rcv = receiverOf(v, schedule, (items[0] as { requester_name?: string | null } | undefined)?.requester_name);
-  const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "-";
+  const payee = isMultiple(v) ? multipleLabel(v) : Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "-";
   const steps = pvSteps(v);
+  // 4.3.6: a Multiple voucher: each signer opens the attached list before signing
+  const multi = isMultiple(v);
+  const listFile = multi ? files.find((f) => f.id === v.multi_list_id) || null : null;
+  const needsList = multi && !!signKind && !listOpened;
+  const openList = () => { if (listFile) push(<FileScreen file={{ bucket: "voucher-attachments", path: listFile.file_path, name: listFile.file_name }} onViewed={() => { void call("reqgen_pv_list_opened", { p_voucher_id: v.id }).then(() => reload()).catch(() => null); }} />); };
+  const mustList = () => { if (!listFile) { toast("The list of payees is not attached yet. The Account Officer must attach it first.", "er"); return; } toast(`Open the attached list (${v.multi_ref || "the list"}) first.`, "er"); openList(); };
   const bar = !!signKind || myPay || myResend;
   const needsPaper = !!signKind || myPay;
   const paperRead = papers.seen.has(v.id);
@@ -180,6 +193,13 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
           <div className="card">
             <p className="p" style={{ margin: 0 }}><b>{paperRead ? "You have read the full voucher." : "Read the full voucher first."}</b> {paperRead ? "Your action is open." : "It shows every request, amount, payee and signature on it."}</p>
             <button type="button" className={`btn ${paperRead ? "bs" : "bp"} block`} style={{ marginTop: 10 }} onClick={openPaper}><Eye size={18} />{paperRead ? "View the full voucher again" : "View the full voucher"}</button>
+          </div>
+        ) : null}
+
+        {multi ? (
+          <div className="card">
+            <p className="p" style={{ margin: 0 }}><b>Multiple payees: {v.multi_people || 0} people, as per the attached list.</b> {listFile ? `Reference ${v.multi_ref}. Confirm it has ${v.multi_people} people and adds up to ${naira(pvAmount(v))}.` : "The Account Officer has not attached the list yet."}</p>
+            {listFile ? <button type="button" className={`btn ${needsList ? "bp" : "bs"} block`} style={{ marginTop: 10 }} onClick={openList}><Paperclip size={18} />{needsList ? `Open ${v.multi_ref}` : `Open ${v.multi_ref} again`}</button> : null}
           </div>
         ) : null}
 
@@ -222,7 +242,7 @@ export function VoucherRecord({ id, onChanged }: { id: string; onChanged?: () =>
       </Body>
       {bar ? (
         <div className="bar">
-          {signKind ? <button type="button" className="btn bp" disabled={!me.signature_url} onClick={() => (paperRead ? setSheet("sign") : mustRead())}>{signKind === "dg" ? <Stamp size={18} /> : <Check size={18} />}{signKind === "check" ? "Check and sign" : signKind === "counter" ? "Counter-sign" : "Sign, stamp and authorise"}</button> : null}
+          {signKind ? <button type="button" className="btn bp" disabled={!me.signature_url} onClick={() => (!paperRead ? mustRead() : needsList ? mustList() : setSheet("sign"))}>{signKind === "dg" ? <Stamp size={18} /> : <Check size={18} />}{signKind === "check" ? "Check and sign" : signKind === "counter" ? "Counter-sign" : "Sign, stamp and authorise"}</button> : null}
           {myPay ? <button type="button" className="btn bp" onClick={() => (paperRead ? setSheet("pay") : mustRead())}><Wallet size={18} />Mark as paid</button> : null}
           {myResend ? <button type="button" className="btn bp" onClick={() => setSheet("resend")}><Send size={18} />Send again</button> : null}
         </div>

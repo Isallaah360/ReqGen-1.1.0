@@ -87,5 +87,12 @@ check("6.4.6: the full paper opens in the viewer for whoever may open the reques
 check("6.4.6: the DG, the acting officer and the Super Admin delete with a reason", read("app/components/requests/RequestDetailsWorkspace.tsx").includes('supabase.rpc("reqgen_delete_request"') && !read("app/components/requests/RequestDetailsWorkspace.tsx").includes("successfully successfully"));
 check("6.4.6: changing position shows the real reason", read("app/components/v4/RoleSelect.tsx").includes('title: "Could not change position"'));
 
+// ---- 6.4.7: Single or Multiple payee ------------------------------------------------------------------------
+const mp = read("database/v6_4_7_multiple_payees.sql");
+check("6.4.7: database step adds Multiple, the list reference and the signing guard, dropping nothing", mp.includes("reqgen_pv_generate_multiple") && mp.includes("reqgen_pv_multi_guard") && mp.includes("reqgen_pv_list_opened") && !/\bdrop\s+(table|column)/i.test(mp));
+check("6.4.7: Generate and Manual ask Single or Multiple", read("app/payment-vouchers/new/page.tsx").includes("<PayeeCountChoice") && read("app/payment-vouchers/manual/page.tsx").includes("<PayeeCountChoice"));
+check("6.4.7: signers open the list before signing (website and app)", read("app/payment-vouchers/[id]/page.tsx").includes("needsList") && read("mobile/app/src/screens/office/Vouchers.tsx").includes("needsList"));
+check("6.4.7: the list prints as the next page", read("app/payment-vouchers/[id]/print/VoucherPrintView.tsx").includes("data-pv-list={id}"));
+
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll ReqGen 6.4.1 checks passed.");
 process.exit(failures ? 1 : 0);

@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
 import { receiverOf } from "@/lib/v4/vouchers";
+import { LIST_ROWS_PER_PAGE, chunk, readList, type ListRead } from "@/lib/v4/multiList";
 
 type VoucherDetail = {
   id: string;
@@ -262,6 +263,8 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
   const scheduleRef = useRef<HTMLElement>(null);
   const [schedule, setSchedule] = useState<ScheduleRow[]>([]);
   const [section, setSection] = useState<string | null>(null);
+  // 6.4.7: a Multiple voucher prints its attached list as the next page(s)
+  const [list, setList] = useState<{ ref: string; name: string; people: number; read: ListRead } | null>(null);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -316,8 +319,19 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
         supabase.rpc("reqgen_pv_record", { p_voucher_id: id }),
       ]);
       setSchedule(schedRes.error ? [] : ((schedRes.data || []) as ScheduleRow[]));
-      const rec = recRes.error ? null : ((Array.isArray(recRes.data) ? recRes.data[0] : recRes.data) as { prepared_section?: string | null } | null);
+      const rec = recRes.error ? null : ((Array.isArray(recRes.data) ? recRes.data[0] : recRes.data) as { prepared_section?: string | null; payee_mode?: string | null; multi_list_id?: string | null; multi_ref?: string | null; multi_people?: number | null } | null);
       setSection(rec?.prepared_section || null);
+      if (rec?.payee_mode === "Multiple" && rec.multi_list_id) {
+        const listId = rec.multi_list_id;
+        void (async () => {
+          const f = await supabase.from("reqgen_pv_attachments").select("file_name,file_path").eq("id", listId).maybeSingle();
+          const row = f.data as { file_name: string; file_path: string } | null;
+          if (!row) return;
+          const dl = await supabase.storage.from("voucher-attachments").download(row.file_path);
+          const read: ListRead = dl.data ? await readList(dl.data, row.file_name, { forPrint: true }) : { kind: "none", why: "The list could not be fetched." };
+          setList({ ref: rec.multi_ref || "", name: row.file_name, people: Number(rec.multi_people || 0), read });
+        })();
+      } else setList(null);
 
       if (detailRes.error) {
         setMsg("Failed to load voucher: " + detailRes.error.message);
@@ -505,7 +519,7 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
 
     setTimeout(() => {
       void logPrint("voucher", voucher?.id || null, voucher?.voucher_no || "Payment voucher");
-      void printA4Sheet([sheetRef.current, scheduleRef.current], `${voucher?.voucher_no || "Payment voucher"} | ReqGen`).finally(() => setPrinting(false));
+      void printA4Sheet([sheetRef.current, scheduleRef.current, ...Array.from(document.querySelectorAll<HTMLElement>(`[data-pv-list="${id}"]`))], `${voucher?.voucher_no || "Payment voucher"} | ReqGen`).finally(() => setPrinting(false));
     }, 250);
   }
 
@@ -873,9 +887,51 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
     </article>
   ) : null;
 
+  const listHead = list ? (
+    <div className="text-center">
+      <div className="text-xl font-black uppercase leading-none tracking-tight">Islamic Education Trust</div>
+      <div className="mt-1.5 text-lg font-black uppercase underline">Attached list {list.ref}</div>
+      <div className="mt-1 text-[10.5px] font-bold">Payment Voucher {voucher.voucher_no}, multiple payees ({list.people} people), file: {list.name}</div>
+    </div>
+  ) : null;
+  const listPages = !list ? [] : list.read.kind === "table" ? chunk(list.read.rows, LIST_ROWS_PER_PAGE).map((rows, i, all) => {
+    const t = list.read as Extract<ListRead, { kind: "table" }>;
+    const cols = Math.max(t.header.length, ...rows.map((r) => r.length), 1);
+    return (
+      <article key={`l${i}`} data-pv-list={id} className="rg-a4-page" aria-label={`${list.ref}, page ${i + 1}`}>
+        <div className="rg-a4-content rg-pvdoc border-2 border-black px-[14px] py-[12px] text-black" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+          {listHead}
+          <table className="mt-3 w-full border-collapse text-[9.5px]">
+            {t.header.length ? <thead><tr>{Array.from({ length: cols }, (_, c) => <th key={c} className="border border-black bg-slate-100 px-1.5 py-1 text-left font-black uppercase">{t.header[c] || ""}</th>)}</tr></thead> : null}
+            <tbody>{rows.map((r, ri) => <tr key={ri}>{Array.from({ length: cols }, (_, c) => <td key={c} className="border border-black px-1.5 py-[3px] font-semibold">{r[c] || ""}</td>)}</tr>)}</tbody>
+          </table>
+          <div className="rg-a4-grow" />
+          {i === all.length - 1 ? <div className="mt-2 text-[10.5px] font-black">People on the list: {t.people}. Total on the list: {naira(t.total)}. Amount on the voucher: {naira(totalAmount)}.</div> : null}
+          <div className="mt-1 text-[8.6px] font-semibold">Attached to {voucher.voucher_no} as {list.ref}. Page {i + 1} of {all.length}. Generated by ReqGen.</div>
+        </div>
+      </article>
+    );
+  }) : list.read.kind === "images" ? list.read.images.map((src, i, all) => (
+    <article key={`l${i}`} data-pv-list={id} className="rg-a4-page" aria-label={`${list.ref}, page ${i + 1}`}>
+      <div className="rg-a4-content rg-pvdoc border-2 border-black px-[14px] py-[12px] text-black" style={{ display: "flex", flexDirection: "column", height: "100%" }}>
+        {listHead}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={src} alt={`${list.ref}, page ${i + 1}`} style={{ marginTop: 10, flex: 1, minHeight: 0, width: "100%", objectFit: "contain" }} />
+        <div className="mt-1 text-[8.6px] font-semibold">Attached to {voucher.voucher_no} as {list.ref}. Page {i + 1} of {all.length}{list.read.kind === "images" && list.read.pages > all.length ? ` (the first ${all.length} of ${list.read.pages} pages; open the file in ReqGen for the rest)` : ""}. Generated by ReqGen.</div>
+      </div>
+    </article>
+  )) : [(
+    <article key="l0" data-pv-list={id} className="rg-a4-page" aria-label={list.ref}>
+      <div className="rg-a4-content rg-pvdoc border-2 border-black px-[14px] py-[12px] text-black">
+        {listHead}
+        <p className="mt-6 text-center text-[12px] font-bold">{(list.read as { why: string }).why}</p>
+      </div>
+    </article>
+  )];
+
   if (embedded) {
     if (!finalPrintReady) return <div className="no-print rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">{voucher.voucher_no} is not fully signed yet, so it is left out.</div>;
-    return <>{sheet}{annex}</>;
+    return <>{sheet}{annex}{listPages}</>;
   }
 
   return (
@@ -973,6 +1029,7 @@ export function VoucherPrintView({ voucherId, embedded = false }: { voucherId: s
         <div className="rg-a4-stage">
         {sheet}
         {annex}
+        {listPages}
         </div>
       </div>
     </main>

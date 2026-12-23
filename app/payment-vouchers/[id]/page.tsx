@@ -9,7 +9,7 @@ import { promptDialog } from "@/lib/dialog";
 import { confirmFresh } from "@/lib/v4/freshConfirm";
 import { nairaExact, nairaInWords } from "@/lib/v4/money";
 import { shortDate, waitedFor } from "@/lib/v4/requestText";
-import { SECTIONS, isManual, pvAmount, pvChip, receiverOf, pvMode, pvStage, pvSteps, type ScheduleLine, type Voucher } from "@/lib/v4/vouchers";
+import { SECTIONS, isManual, isMultiple, multipleLabel, pvAmount, pvChip, receiverOf, pvMode, pvStage, pvSteps, type ScheduleLine, type Voucher } from "@/lib/v4/vouchers";
 import { useIdentity } from "@/app/components/v4/useIdentity";
 import { remindVoucher } from "@/app/components/v4/useVouchers";
 import Icon from "@/app/components/v4/Icon";
@@ -21,6 +21,8 @@ import FileViewer, { type ViewFile } from "@/app/components/v4/FileViewer";
 import PaperViewer from "@/app/components/v4/PaperViewer";
 import { usePaperViews } from "@/lib/v4/paperReview";
 import { useDownloadPower } from "@/lib/v4/attachmentAccess";
+import { attachList, MAX_LIST } from "@/app/components/v4/MultiPayee";
+import { LIST_ACCEPT, listKind, readList, type ListRead } from "@/lib/v4/multiList";
 
 type Item = { id: string; request_id: string | null; request_no: string | null; title: string | null; amount: number | null; dept_name: string | null; subhead_code: string | null; subhead_name: string | null; requester_name: string | null };
 type Hist = { id: string; action_type: string | null; from_status: string | null; to_status: string | null; comment: string | null; actor_name: string | null; actor_role: string | null; created_at: string };
@@ -73,6 +75,9 @@ function VoucherRecord() {
   const papers = usePaperViews("voucher", id ? [id] : [], me.userId);
   const paperRead = papers.seen.has(id);
   const downloadPower = useDownloadPower(me.userId);
+  // 6.4.7: a Multiple voucher's list is opened by each signer before signing
+  const [listOpened, setListOpened] = useState(false);
+  const [listRead, setListRead] = useState<ListRead | null>(null);
 
   const load = useCallback(async () => {
     let rec = await supabase.rpc("reqgen_pv_record", { p_voucher_id: id });
@@ -90,6 +95,14 @@ function VoucherRecord() {
       supabase.from("reqgen_pv_attachments").select("id,file_name,file_path,uploaded_by_label,created_at").eq("voucher_id", id).order("created_at"),
     ]);
     setPvFiles(f.error ? [] : ((f.data || []) as PvFile[]));
+    if (isMultiple(row)) {
+      const o = await supabase.from("reqgen_pv_list_opens").select("user_id").eq("voucher_id", id).eq("user_id", me.userId).maybeSingle();
+      setListOpened(!o.error && !!o.data);
+      const lf = ((f.data || []) as PvFile[]).find((x) => x.id === row.multi_list_id);
+      if (lf && ["excel", "csv"].includes(listKind(lf.file_name))) {
+        void supabase.storage.from("voucher-attachments").download(lf.file_path).then(async ({ data }) => setListRead(data ? await readList(data, lf.file_name) : null));
+      } else setListRead(null);
+    }
     setItems((it.data || []) as Item[]);
     setHist(((h.data || []) as Hist[]).slice().reverse());
     setSchedule((s.data || []) as ScheduleLine[]);
@@ -112,6 +125,10 @@ function VoucherRecord() {
   const canSetSection = !!v && (isPreparer || isAdmin) && !v.checked_at && !["paid", "cancelled"].includes(stage);
   const canReissue = !!v && stage === "cancelled" && (isOfficer || isAdmin) && !isManual(v);
   const needsPaper = myCheck || myCounter || myAuthorise || myPay;
+  const multi = isMultiple(v);
+  const listFile = multi && v ? pvFiles.find((f) => f.id === v.multi_list_id) || null : null;
+  const needsList = multi && (myCheck || myCounter || myAuthorise) && !listOpened;
+  const canAttachList = multi && !!v && (isOfficer || isAdmin) && (!v.checked_at || stage === "returned") && !["paid", "cancelled"].includes(stage);
 
   async function run(fn: () => PromiseLike<{ error: { message: string } | null; data?: unknown }>, ok: string) {
     setBusy(true); setMsg(null);
@@ -127,6 +144,7 @@ function VoucherRecord() {
   async function sign(kind: "check" | "counter" | "dg") {
     if (!v) return;
     if (!paperRead) { setMsg({ tone: "red", text: "Open and read the full voucher first (View the full voucher)." }); return; }
+    if (needsList) { setMsg({ tone: "red", text: listFile ? `Open the attached list (${v.multi_ref || listFile.file_name}) first, and check that it adds up to the voucher amount.` : "The list of payees is not attached yet. The Account Officer must attach it before anyone signs." }); return; }
     if (kind === "check" && !(checks.amounts && checks.bank)) { setMsg({ tone: "red", text: "Tick both checks before you sign." }); return; }
     if (!mySig) { setMsg({ tone: "red", text: "Your signature is missing. Add it in My Account › Signature before signing." }); return; }
     if (kind === "dg") {
@@ -173,6 +191,25 @@ function VoucherRecord() {
     setViewing({ bucket: "voucher-attachments", path: file.file_path, name: file.file_name });
   }
 
+  // 6.4.7: the list counts as opened once it has been drawn on the screen
+  async function listViewed(f: ViewFile) {
+    if (!v || !listFile || f.path !== listFile.file_path || listOpened) return;
+    const r = await supabase.rpc("reqgen_pv_list_opened", { p_voucher_id: v.id });
+    if (!r.error) setListOpened(true);
+  }
+
+  async function uploadList(list: FileList | null) {
+    const file = list?.[0];
+    if (!v || !file) return;
+    if (file.size > MAX_LIST || listKind(file.name) === "other") { setMsg({ tone: "red", text: `${file.name}: use an Excel (.xlsx), CSV, PDF or a photo under 10 MB.` }); return; }
+    setBusy(true); setMsg(null);
+    const res = await attachList(supabase, v.id, { kind: "upload", file });
+    setBusy(false);
+    if (res.error) { setMsg({ tone: "red", text: res.error }); return; }
+    setMsg({ tone: "green", text: `List attached as ${res.ref || "the voucher's list"}. Everyone who signs must open it first.` });
+    await load();
+  }
+
   async function remind() {
     if (!v) return;
     setBusy(true); setMsg(null);
@@ -207,7 +244,7 @@ function VoucherRecord() {
   const amount = pvAmount(v);
   // 6.4.2: the person who receives the money, not always the requester
   const rcv = receiverOf(v, schedule, items[0]?.requester_name);
-  const payee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "-";
+  const payee = isMultiple(v) ? multipleLabel(v) : Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "-";
   const lastStepPayee = Number(v.payee_count || 1) > 1 ? `${v.payee_count} payees` : rcv.name || "Payee";
   const waitingSince = v.updated_at || v.created_at;
 
@@ -247,16 +284,46 @@ function VoucherRecord() {
       {stage === "cancelled" ? <Notice tone="red" title="This voucher is cancelled.">{v.cancel_reason ? `“${v.cancel_reason}”, ` : ""}The number is kept. Its requests are ready for a new voucher.</Notice> : null}
       {stage === "paid" ? <Notice tone="green" title={`Paid on ${shortDate(v.paid_on || v.paid_at)}`}>{v.paid_by_name ? `Recorded by ${v.paid_by_name}` : "Recorded"}{v.paid_reference ? `, bank reference ${v.paid_reference}` : ""}. The account and subhead ledgers show this payment.</Notice> : null}
 
+      {multi ? (
+        <section className="v4-card v4-card-pad" aria-label="The attached list">
+          <h2 className="v4-h2" style={{ marginBottom: 4 }}>Multiple payees: {v.multi_people || 0} people, as per the attached list</h2>
+          {listFile ? (
+            <>
+              <p className="v4-help" style={{ margin: "0 0 10px" }}>Reference <b>{v.multi_ref}</b>. {needsList ? "Open it before you sign: it opens inside ReqGen." : listOpened ? "You have opened it." : "Every signer opens it before signing."}</p>
+              <button type="button" className={`v4-btn ${needsList ? "v4-btn-primary" : "v4-btn-secondary"}`} onClick={() => openFile(listFile)}><Icon name="eye" />Open {v.multi_ref}: {listFile.file_name}</button>
+              {listRead && listRead.kind === "table" ? (
+                <div className="mp-sum">
+                  <div><span>People on the list</span><b>{listRead.people}</b></div>
+                  <div><span>Total on the list</span><b>{nairaExact(listRead.total)}</b></div>
+                  <div><span>Amount on the voucher</span><b>{nairaExact(amount)}</b></div>
+                </div>
+              ) : null}
+              {listRead && listRead.kind === "table" ? (
+                Math.abs(listRead.total - amount) < 0.01 && listRead.people === Number(v.multi_people || 0)
+                  ? <Notice tone="green">The list has {listRead.people} people and adds up to {nairaExact(amount)}, the amount on the voucher.</Notice>
+                  : <Notice tone="red" title="The list and the voucher do not agree.">{listRead.people !== Number(v.multi_people || 0) ? `The voucher says ${v.multi_people} people; ReqGen counted ${listRead.people} lines with an amount. ` : ""}{Math.abs(listRead.total - amount) >= 0.01 ? `The list adds up to ${nairaExact(listRead.total)}; the voucher is ${nairaExact(amount)}. ` : ""}Check the list before you sign, or send the voucher back.</Notice>
+              ) : <Notice tone="amber">Confirm the list has {v.multi_people} people and adds up to {nairaExact(amount)} before you sign. {listFile && !["excel", "csv"].includes(listKind(listFile.file_name)) ? "ReqGen cannot count a PDF or a photo, so compare it by eye." : ""}</Notice>}
+            </>
+          ) : <Notice tone="amber" title="The list is not attached yet.">{canAttachList ? "Attach the list of names, accounts and amounts. Nobody can sign until it is attached." : "The Account Officer must attach the list before anyone signs."}</Notice>}
+          {canAttachList ? (
+            <label className="v4-btn v4-btn-secondary" style={{ marginTop: 10 }}>
+              <Icon name="upload" />{listFile ? "Replace the list" : "Attach the list"}
+              <input type="file" hidden accept={LIST_ACCEPT} disabled={busy} onChange={(e) => { void uploadList(e.target.files); e.target.value = ""; }} />
+            </label>
+          ) : null}
+        </section>
+      ) : null}
+
       {myCheck ? (
         <section className="v4-action-card v4-card-pad">
           <h2 className="v4-h2" style={{ marginBottom: 4 }}>Your action: Check and sign as Auditor</h2>
           <p className="v4-help" style={{ margin: "0 0 12px" }}>Check the requests, amounts and subhead below. Your signature goes on <b>Checked By</b>; the Counter Signer is told next.</p>
           <label className="v4-check"><input type="checkbox" checked={checks.amounts} onChange={(e) => setChecks({ ...checks, amounts: e.target.checked })} /> Amounts match the attached requests</label>
-          <label className="v4-check"><input type="checkbox" checked={checks.bank} onChange={(e) => setChecks({ ...checks, bank: e.target.checked })} /> Payee {v.disbursement_mode === "Transfer" ? "bank details match" : "details match"} the request</label>
+          <label className="v4-check"><input type="checkbox" checked={checks.bank} onChange={(e) => setChecks({ ...checks, bank: e.target.checked })} /> {multi ? "The attached list adds up to the voucher amount" : <>Payee {v.disbursement_mode === "Transfer" ? "bank details match" : "details match"} the request</>}</label>
           <CommentBox value={comment} onChange={setComment} />
           <div className="v4-form-actions">
             <button className="v4-btn v4-btn-secondary" type="button" disabled={busy} onClick={() => void sendBack()}>Return to Account</button>
-            <button className="v4-btn v4-btn-primary v4-btn-lg" type="button" disabled={busy || !paperRead} title={paperRead ? undefined : "View the full voucher first"} onClick={() => void sign("check")}><Icon name="pentool" />{busy ? "Signing…" : "Check and sign"}</button>
+            <button className="v4-btn v4-btn-primary v4-btn-lg" type="button" disabled={busy || !paperRead || needsList} title={!paperRead ? "View the full voucher first" : needsList ? "Open the attached list first" : undefined} onClick={() => void sign("check")}><Icon name="pentool" />{busy ? "Signing…" : "Check and sign"}</button>
           </div>
         </section>
       ) : null}
@@ -268,7 +335,7 @@ function VoucherRecord() {
           <CommentBox value={comment} onChange={setComment} />
           <div className="v4-form-actions">
             <button className="v4-btn v4-btn-secondary" type="button" disabled={busy} onClick={() => void sendBack()}>Send back</button>
-            <button className="v4-btn v4-btn-primary v4-btn-lg" type="button" disabled={busy || !paperRead} title={paperRead ? undefined : "View the full voucher first"} onClick={() => void sign("counter")}><Icon name="pentool" />{busy ? "Signing…" : "Counter-sign"}</button>
+            <button className="v4-btn v4-btn-primary v4-btn-lg" type="button" disabled={busy || !paperRead || needsList} title={!paperRead ? "View the full voucher first" : needsList ? "Open the attached list first" : undefined} onClick={() => void sign("counter")}><Icon name="pentool" />{busy ? "Signing…" : "Counter-sign"}</button>
           </div>
         </section>
       ) : null}
@@ -289,7 +356,7 @@ function VoucherRecord() {
           <CommentBox value={comment} onChange={setComment} />
           <div className="v4-form-actions">
             {!actingDg ? <button className="v4-btn v4-btn-secondary" type="button" disabled={busy} onClick={() => void sendBack()}>Send back</button> : null}
-            <button className="v4-btn v4-btn-primary v4-btn-lg" type="button" disabled={busy || !paperRead} title={paperRead ? undefined : "View the full voucher first"} onClick={() => void sign("dg")}><Icon name="fingerprint" />{busy ? "Working…" : actingDg ? "Sign, stamp and authorise for the DG" : "Sign, stamp and authorise"}</button>
+            <button className="v4-btn v4-btn-primary v4-btn-lg" type="button" disabled={busy || !paperRead || needsList} title={!paperRead ? "View the full voucher first" : needsList ? "Open the attached list first" : undefined} onClick={() => void sign("dg")}><Icon name="fingerprint" />{busy ? "Working…" : actingDg ? "Sign, stamp and authorise for the DG" : "Sign, stamp and authorise"}</button>
           </div>
         </section>
       ) : null}
@@ -418,7 +485,7 @@ function VoucherRecord() {
         </section>
       </div>
       <div><button className="v4-btn v4-btn-ghost" type="button" onClick={() => router.push("/payment-vouchers/centre")}><Icon name="left" />Voucher Centre</button></div>
-      <FileViewer file={viewing} onClose={() => setViewing(null)} canDownload={downloadPower} viewer={{ id: me.userId, name: me.name || "", role: me.roleName || null }} />
+      <FileViewer file={viewing} onClose={() => setViewing(null)} onViewed={(f) => void listViewed(f)} canDownload={downloadPower} viewer={{ id: me.userId, name: me.name || "", role: me.roleName || null }} />
       <PaperViewer paper={paperOpen ? { kind: "voucher", id: v.id, label: `${v.voucher_no || "Payment voucher"}, full voucher` } : null} onClose={() => setPaperOpen(false)} onViewed={(_k, vid) => papers.mark(vid)} viewerName={me.name || null} />
     </V4Page>
   );

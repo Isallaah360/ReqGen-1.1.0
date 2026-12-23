@@ -37,7 +37,7 @@ check("Treat (website) waits for the full request", treat.includes("!paperRead ?
 check("Generate from Requests waits until every request is read", read("app/payment-vouchers/new/page.tsx").includes("disabled={busy || unread.length > 0}"));
 check("Check, Counter-sign, Authorise and Pay wait for the full voucher", pvPage.includes("needsPaper") && (pvPage.match(/busy \|\| !paperRead/g) || []).length >= 4);
 const fin = read("mobile/app/src/screens/office/Finance.tsx"), vou = read("mobile/app/src/screens/office/Vouchers.tsx");
-check("App: the same rules (Treat, Generate, voucher actions)", det.includes('if (!papers.seen.has(r.id)) { buzz.bad(); toast("Open and read the full request first."') && fin.includes("!papers.seen.has(id) ?") && vou.includes("unread.length") && vou.includes("paperRead ? setSheet(\"sign\") : mustRead()"));
+check("App: the same rules (Treat, Generate, voucher actions)", det.includes('if (!papers.seen.has(r.id)) { buzz.bad(); toast("Open and read the full request first."') && fin.includes("!papers.seen.has(id) ?") && vou.includes("unread.length") && (vou.includes("paperRead ? setSheet(\"sign\") : mustRead()") || vou.includes("!paperRead ? mustRead() : needsList ? mustList() : setSheet(\"sign\")")));
 check("The review copy opens at any stage; printing still needs a completed request", read("app/requests/[id]/print/page.tsx").includes("!isCompletedOrPaid(reqRow.status, reqRow.current_stage) && !isReviewCopy()"));
 check("A person who may not open a request is told so in the viewer", read("app/components/requests/RequestAccessGate.tsx").includes("tellViewerPaperDenied(requestId)") && pv.includes("You cannot open this request."));
 

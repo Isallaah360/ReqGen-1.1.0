@@ -1,5 +1,16 @@
 # ReqGen changelog
 
+## 6.4.7 (23 Dec 2026), with the app screens 4.3.6 (quick update, no new APK)
+
+Database step: `database/v6_4_7_multiple_payees.sql` (adds columns, one table and a signing guard; nothing dropped; it can be run again). Single or Multiple payee (owner and Mallam Abdulaziz, 23 Dec; approved mockup):
+- Generate from Requests and the Manual voucher ask "Paid to one person or many?". Single works as before.
+- Multiple: no bank details are typed. The Account Officer chooses the list from the request's files or uploads it (Excel, CSV, PDF or a photo) and types the number of people. Paid by transfer only.
+- The voucher reads MULTIPLE PAYEES (n), AS PER ATTACHED, REF PV-YYYY-NNNN/ATT-n. The list is always kept as the voucher's own file, so every signer can open it.
+- The Auditor, the Counter Signer and the DG (or the officer acting for him) must open the list before they sign, on the website and in the app. The database refuses a signature otherwise.
+- An Excel or CSV list is counted: people on the list and its total, beside the voucher amount, green when they agree, red when they do not.
+- Printing a Multiple voucher prints the list as the next page(s).
+- Print preview: a voucher with a second page shows its pages one under another.
+
 ## 6.4.6 (23 Dec 2026), website only (the app screens stay 4.3.5)
 
 Database step: `database/v6_4_6_acting_dg_full.sql` (replaces functions; nothing dropped; it can be run again). The officer acting for the DG (owner, 23 Dec): while the DG is marked away, he has every right the DG has; when the DG is marked back, they all return to the DG.

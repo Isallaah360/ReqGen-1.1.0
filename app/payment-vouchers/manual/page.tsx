@@ -9,7 +9,8 @@ import { confirmDialog } from "@/lib/dialog";
 import { ACCOUNT_COLUMNS, SUBHEAD_COLUMNS, accountAvailable, accountName, accountSub, loadFinanceSettings, subheadLabel, subheadLeft, type Account, type Subhead } from "@/lib/v4/finance";
 import { formatAmountInput, nairaExact, nairaInWords, parseAmount } from "@/lib/v4/money";
 import { shortDate } from "@/lib/v4/requestText";
-import { SECTIONS, type Voucher } from "@/lib/v4/vouchers";
+import { SECTIONS, isMultiple, type Voucher } from "@/lib/v4/vouchers";
+import { MultiListBox, PayeeCountChoice, attachList, type ListSource, type PayeeCount } from "@/app/components/v4/MultiPayee";
 import { useIdentity } from "@/app/components/v4/useIdentity";
 import Icon from "@/app/components/v4/Icon";
 import { Select } from "@/app/components/v4/Select";
@@ -72,6 +73,11 @@ function ManualVoucher() {
   const [counter, setCounter] = useState("");
   const [reference, setReference] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  // 6.4.7: one payee, or many people on one attached list
+  const [count, setCount] = useState<PayeeCount>("single");
+  const [listSource, setListSource] = useState<ListSource>(null);
+  const [people, setPeople] = useState("");
+  const [listRef, setListRef] = useState("");
   const [busy, setBusy] = useState<"" | "draft" | "send">("");
   const [msg, setMsg] = useState<{ tone: "red" | "green" | "amber" | "blue"; text: string } | null>(null);
   useCelebrate(msg);
@@ -111,6 +117,7 @@ function ManualVoucher() {
         const sh = ((s.data || []) as Subhead[]).find((x) => x.id === row.subhead_id);
         setDept(row.dept_id || row.department_id || sh?.dept_id || "");
         setPayee(row.payee_name || "");
+        if (isMultiple(row)) { setCount("multiple"); setPeople(String(row.multi_people || "")); setListRef(row.multi_ref || ""); }
         setAmount(formatAmountInput(String(row.total_amount || row.amount || "")));
         setPayDate(row.payment_date || todayIso());
         const m = row.disbursement_mode || row.payment_method;
@@ -138,6 +145,7 @@ function ManualVoucher() {
   const acc = accounts.find((a) => a.id === account) || null;
   const sub = subs.find((s) => s.id === subhead) || null;
   const amt = parseAmount(amount);
+  const multi = count === "multiple";
   const accFree = acc ? accountAvailable(acc) : 0;
   const subFree = sub ? subheadLeft(sub) : 0;
   const covered = !!acc && !!sub && amt > 0 && accFree >= amt && subFree >= amt;
@@ -154,7 +162,10 @@ function ManualVoucher() {
     if (!subhead) return "Choose the subhead.";
     if (!reason) return "Choose the reason for a manual voucher.";
     if (!section) return "Choose who you are preparing as.";
-    if (payee.trim().length < 2) return "Type the payee.";
+    if (count === "multiple") {
+      if (!(Number(people) >= 2)) return "Type the number of people on the list (at least 2).";
+      if (!listSource && !listRef) return "Upload the list of names, accounts and amounts.";
+    } else if (payee.trim().length < 2 || /^MULTIPLE PAYEES/.test(payee.trim())) return "Type the payee.";
     if (!(amt > 0)) return "Type the amount.";
     if (!payDate) return "Choose the payment date.";
     if (narration.trim().length < 3) return "Write the narration.";
@@ -166,15 +177,15 @@ function ManualVoucher() {
   async function save(): Promise<string | null> {
     const fullNarration = narration.trim().toLowerCase().startsWith(reason.toLowerCase()) ? narration.trim() : `${reason}: ${narration.trim()}`;
     const { data, error } = await supabase.rpc("save_manual_payment_voucher", {
-      p_voucher_id: voucherId, p_account_id: account, p_subhead_id: subhead, p_payee_name: payee.trim().toUpperCase(), p_narration: fullNarration,
-      p_amount: amt, p_payment_method: mode, p_payment_reference: reference.trim() || null, p_payment_date: payDate,
+      p_voucher_id: voucherId, p_account_id: account, p_subhead_id: subhead, p_payee_name: multi ? `MULTIPLE PAYEES (${Number(people)})` : payee.trim().toUpperCase(), p_narration: fullNarration,
+      p_amount: amt, p_payment_method: multi ? "Transfer" : mode, p_payment_reference: reference.trim() || null, p_payment_date: payDate,
     });
     if (error) { setMsg({ tone: "red", text: error.message }); return null; }
     const res = one<{ voucher_id?: string; voucher_no?: string }>(parsed(data));
     const id = res?.voucher_id || voucherId;
     if (!id) { setMsg({ tone: "red", text: "The voucher was not saved. Try again." }); return null; }
     setVoucherId(id); setVoucherNo(res?.voucher_no || voucherNo); setNarration(fullNarration);
-    const prep = await supabase.rpc("reqgen_pv_manual_prepare", { p_voucher_id: id, p_section: section, p_mode: mode, p_reason: reason });
+    const prep = await supabase.rpc("reqgen_pv_manual_prepare", { p_voucher_id: id, p_section: section, p_mode: multi ? "Transfer" : mode, p_reason: reason });
     if (prep.error) { setMsg({ tone: "red", text: prep.error.message }); return null; }
     for (const f of files) {
       const path = storagePath(id, f);
@@ -183,6 +194,16 @@ function ManualVoucher() {
       await supabase.rpc("reqgen_pv_add_attachment", { p_voucher_id: id, p_file_name: f.name, p_file_path: path, p_file_size: f.size });
     }
     setFiles([]);
+    // 6.4.7: Multiple (or back to Single), then the list as the voucher's own file
+    if (!posted) {
+      const sm = await supabase.rpc("reqgen_pv_set_multiple", { p_voucher_id: id, p_people: multi ? Number(people) : 0 });
+      if (sm.error) { setMsg({ tone: "red", text: sm.error.message }); return null; }
+      if (multi && listSource) {
+        const att = await attachList(supabase, id, listSource);
+        if (att.error) { setMsg({ tone: "red", text: att.error }); return null; }
+        setListRef(att.ref || ""); setListSource(null);
+      }
+    }
     return id;
   }
 
@@ -200,7 +221,7 @@ function ManualVoucher() {
     setMsg(null);
     const why = check(true);
     if (why) { setMsg({ tone: "red", text: why }); return; }
-    const ok = await confirmDialog({ title: "Sign and send to the Auditor?", message: `${nairaExact(amt)} to ${payee.trim().toUpperCase()} is written in the ${accountName(acc)} account and ${subheadLabel(sub)} ledgers now, and the voucher goes to the Auditor.`, details: ["Amount, account, subhead and payee are locked after this.", "Signing order: Auditor → Counter Signer → Director General."], confirmLabel: "Sign and send" });
+    const ok = await confirmDialog({ title: "Sign and send to the Auditor?", message: `${nairaExact(amt)} to ${multi ? `MULTIPLE PAYEES (${Number(people)}), as per the attached list,` : payee.trim().toUpperCase()} is written in the ${accountName(acc)} account and ${subheadLabel(sub)} ledgers now, and the voucher goes to the Auditor.`, details: ["Amount, account, subhead and payee are locked after this.", "Signing order: Auditor → Counter Signer → Director General."], confirmLabel: "Sign and send" });
     if (!ok) return;
     setBusy("send");
     const id = posted ? voucherId : await save();
@@ -208,6 +229,7 @@ function ManualVoucher() {
     if (!posted) {
       const post = await supabase.rpc("post_manual_payment_voucher", { p_voucher_id: id });
       if (post.error) { setBusy(""); setMsg({ tone: "red", text: post.error.message }); return; }
+      if (multi) await supabase.rpc("reqgen_pv_set_multiple", { p_voucher_id: id, p_people: Number(people) });
     }
     const assign = await supabase.rpc("reqgen_pv_assign_signers", { p_voucher_id: id, p_cheque_signed_by_name: null, p_counter_signatory_name: counter, p_checker_id: null });
     setBusy("");
@@ -245,10 +267,15 @@ function ManualVoucher() {
 
           <div className="v4-section-title" style={{ marginTop: 22 }}><span className="v4-no">2</span><h2 className="v4-h2">Payee and payment</h2></div>
           <div className="v4-form-grid">
-            <label className="v4-field"><span className="v4-flabel">Payee <span className="v4-req">*</span></span><input className="v4-input" disabled={posted} value={payee} onChange={(e) => setPayee(e.target.value.toUpperCase())} placeholder="NIGER STATE WATER BOARD" /></label>
+            {multi ? (
+              <div className="v4-field"><span className="v4-flabel">Payee</span><span className="v4-locked">MULTIPLE PAYEES (as per the attached list)</span></div>
+            ) : <label className="v4-field"><span className="v4-flabel">Payee <span className="v4-req">*</span></span><input className="v4-input" disabled={posted} value={payee} onChange={(e) => setPayee(e.target.value.toUpperCase())} placeholder="NIGER STATE WATER BOARD" /></label>}
             <label className="v4-field"><span className="v4-flabel">Amount (₦) <span className="v4-req">*</span></span><input className="v4-input v4-num" inputMode="decimal" disabled={posted} value={amount} onChange={(e) => setAmount(formatAmountInput(e.target.value))} placeholder="0.00" /><span className="v4-help">{amt > 0 ? nairaInWords(amt) : "Amount in words appears here."}</span></label>
             <label className="v4-field"><span className="v4-flabel">Payment date <span className="v4-req">*</span></span><input className="v4-input" type="date" value={payDate} max={todayIso()} onChange={(e) => setPayDate(e.target.value)} /></label>
-            <div className="v4-field"><span className="v4-flabel">Mode</span><Select ariaLabel="Mode" value={mode} onChange={(v) => setMode(v as Mode)} options={[{ value: "Cash", label: "Cash" }, { value: "Transfer", label: "Transfer" }, { value: "Cheque", label: "Cheque" }]} /></div>
+            <div className="v4-field"><span className="v4-flabel">Mode</span>{multi ? <><span className="v4-locked">Transfer</span><span className="v4-help">Multiple payees are paid by bank transfer.</span></> : <Select ariaLabel="Mode" value={mode} onChange={(v) => setMode(v as Mode)} options={[{ value: "Cash", label: "Cash" }, { value: "Transfer", label: "Transfer" }, { value: "Cheque", label: "Cheque" }]} />}</div>
+            <PayeeCountChoice value={count} disabled={posted} onChange={(v) => { setCount(v); setMsg(null); if (v === "single" && /^MULTIPLE PAYEES/.test(payee)) setPayee(""); }} />
+            {multi && !posted ? <MultiListBox files={[]} source={listSource} onSource={setListSource} people={people} onPeople={setPeople} refText={listRef ? `${listRef}${listSource ? " (replaced on save)" : ""}` : "ATT on this voucher"} onError={(m) => setMsg({ tone: "red", text: m })} /> : null}
+            {multi && posted ? <div className="v4-field v4-span-2"><span className="v4-flabel">The list</span><span className="v4-locked">{listRef || "Not attached yet"}, {people} people</span></div> : null}
             <label className="v4-field v4-span-2"><span className="v4-flabel">Narration <span className="v4-req">*</span></span><input className="v4-input" value={narration} maxLength={240} onChange={(e) => setNarration(e.target.value)} placeholder="Water bill, October 2026" /></label>
             <div className="v4-field"><span className="v4-flabel">Counter Signer <span className="v4-req">*</span></span><Select ariaLabel="Counter Signer" value={counter} onChange={setCounter} disabled={!counters.length} placeholder={counters.length ? "Choose" : "No Counter Signer yet"} options={counters.map((n) => ({ value: n, label: n }))} /></div>
             <label className="v4-field"><span className="v4-flabel">Payment reference</span><input className="v4-input" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Bill or receipt number" /></label>

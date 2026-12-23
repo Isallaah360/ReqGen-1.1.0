@@ -20,6 +20,8 @@ export type Voucher = {
   is_multi_request: boolean | null; item_count: number | null; voucher_scope: string | null; status: string | null;
   voucher_type: string | null; voucher_origin: string | null; created_at: string | null; updated_at: string | null;
   prepared_section?: string | null; reissue_of?: string | null; returned_reason?: string | null; returned_by_name?: string | null; returned_at?: string | null;
+  /** 6.4.7: one payee, or many people on one attached list */
+  payee_mode?: string | null; multi_people?: number | null; multi_list_id?: string | null; multi_ref?: string | null;
   payee_count?: number | null; cancel_reason?: string | null; paid_on?: string | null; paid_reference?: string | null; paid_by_name?: string | null; paid_at?: string | null;
 };
 
@@ -68,8 +70,15 @@ export function pvNowWith(v: Voucher) {
 
 export function pvInSigning(status: string | null | undefined) { return ["check", "counter", "dg"].includes(pvStage(status)); }
 
+/** 6.4.7: a voucher that pays many people from one attached list. */
+export function isMultiple(v: { payee_mode?: string | null } | null | undefined) { return String(v?.payee_mode || "") === "Multiple"; }
+export function multipleLabel(v: { multi_people?: number | null; multi_ref?: string | null }) {
+  return `MULTIPLE (${Number(v.multi_people || 0)} people), AS PER ATTACHED${v.multi_ref ? `, REF ${v.multi_ref}` : ""}`;
+}
+
 export function pvMode(v: Voucher) {
   const m = v.disbursement_mode || "Transfer";
+  if (isMultiple(v)) return `Transfer, multiple (${Number(v.multi_people || 0)} people, as per attached)`;
   if (m === "Transfer") return Number(v.payee_count || 1) > 1 ? `Transfer, ${v.payee_count} accounts` : `Transfer${v.transfer_bank_name ? `, ${v.transfer_bank_name}` : ""}`;
   if (m === "Cheque") return `Cheque${v.cheque_no ? ` ${v.cheque_no}` : ""}${v.bank_name ? `, ${v.bank_name}` : ""}`;
   return "Cash";

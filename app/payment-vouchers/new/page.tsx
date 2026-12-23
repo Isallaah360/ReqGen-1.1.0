@@ -18,6 +18,7 @@ import { toast } from "@/lib/toast";
 import PaperViewer from "@/app/components/v4/PaperViewer";
 import { usePaperViews } from "@/lib/v4/paperReview";
 import PayeePicker from "@/app/components/v4/PayeePicker";
+import { MultiListBox, PayeeCountChoice, attachList, type ListSource, type PayeeCount, type RequestFile } from "@/app/components/v4/MultiPayee";
 import { payeeKey, payeeName, payeeOk, payeeWire, type PayeeChoice, type StaffPerson } from "@/lib/v4/payee";
 
 type Ready = { id: string; request_no: string | null; title: string | null; amount: number | null; request_type: string | null; personal_category: string | null; requester_name: string | null; dept_name: string | null; subhead_code: string | null; subhead_name: string | null };
@@ -68,6 +69,11 @@ function Generate() {
   const [msg, setMsg] = useState<{ tone: "red" | "green" | "amber"; text: string } | null>(null);
   useCelebrate(msg);
   const [paper, setPaper] = useState<{ id: string; label: string } | null>(null);
+  // 6.4.7: one payee, or many people on one attached list
+  const [count, setCount] = useState<PayeeCount>("single");
+  const [listSource, setListSource] = useState<ListSource>(null);
+  const [people, setPeople] = useState("");
+  const [reqFiles, setReqFiles] = useState<RequestFile[]>([]);
 
   const load = useCallback(async () => {
     void Promise.all([
@@ -138,7 +144,25 @@ function Generate() {
     return [...m.entries()];
   }, [chosen]);
   const many = payees.length > 1;
-  const effMode: Mode = many ? "Transfer" : mode;
+  const multi = count === "multiple";
+  const effMode: Mode = many || multi ? "Transfer" : mode;
+  const peopleN = Number(people || 0);
+
+  // 6.4.7: the files attached to the requests on this voucher, to choose the list from
+  useEffect(() => {
+    if (!multi || !picked.length) { queueMicrotask(() => setReqFiles([])); return; }
+    let live = true;
+    void supabase.from("request_attachments").select("id,request_id,file_name,file_path,file_size").in("request_id", picked).order("created_at").then(({ data }) => {
+      if (!live) return;
+      const files = ((data || []) as Array<Omit<RequestFile, "request_no" | "requester">>).map((f) => {
+        const r = (rows || []).find((x) => x.id === f.request_id);
+        return { ...f, request_no: r?.request_no || null, requester: r?.requester_name || null };
+      });
+      setReqFiles(files);
+      setListSource((cur) => (cur && cur.kind === "request" && !files.some((f) => f.id === cur.file.id) ? null : cur));
+    });
+    return () => { live = false; };
+  }, [multi, picked, rows]);
 
   // the name that goes on the voucher for this requester group, and the bank line kept per chosen payee
   const who = (k: string, requester: string) => payeeName(choice[k], requester);
@@ -171,6 +195,8 @@ function Generate() {
     if (!chosen.length) { setMsg({ tone: "red", text: "Tick at least one request." }); return; }
     if (!section) { setMsg({ tone: "red", text: "Choose who you are preparing as." }); return; }
     if (!counter) { setMsg({ tone: "red", text: "Choose the Counter Signer." }); return; }
+    if (unread.length) { setMsg({ tone: "red", text: `Open and read the full request first: ${unread.map((r) => r.request_no || r.title).join(", ")}.` }); return; }
+    if (multi) { await generateMultiple(); return; }
     const badPayee = payees.filter(([k]) => !payeeOk(choice[k])).map(([, p]) => p.name);
     if (badPayee.length) { setMsg({ tone: "red", text: `Choose the payee, or type the full name of the person outside IET, for: ${badPayee.join(", ")}.` }); return; }
     if (unread.length) { setMsg({ tone: "red", text: `Open and read the full request first: ${unread.map((r) => r.request_no || r.title).join(", ")}.` }); return; }
@@ -193,6 +219,24 @@ function Generate() {
     const res = (typeof data === "string" ? JSON.parse(data) : data) as { voucher_id?: string; voucher_no?: string };
     if (res?.voucher_id) router.push(`/payment-vouchers/${res.voucher_id}?made=1`);
     else setMsg({ tone: "green", text: `${res?.voucher_no || "Voucher"} generated and sent to the Auditor.` });
+  }
+
+  // 6.4.7: Multiple payees: one voucher, MULTIPLE AS PER ATTACHED, the list kept with the voucher
+  async function generateMultiple() {
+    if (!listSource) { setMsg({ tone: "red", text: "Choose the list from the request's files, or upload it." }); return; }
+    if (!(peopleN >= 2)) { setMsg({ tone: "red", text: "Type the number of people on the list (at least 2)." }); return; }
+    setBusy(true);
+    const { data, error } = await supabase.rpc("reqgen_pv_generate_multiple", {
+      p_request_ids: picked, p_preparing_as: section, p_counter_signer: counter, p_people: peopleN,
+      p_narration: narration.trim() || null, p_reissue_of: reissueNo ? reissueOf : null,
+    });
+    if (error) { setBusy(false); setMsg({ tone: "red", text: error.message }); return; }
+    const res = (typeof data === "string" ? JSON.parse(data) : data) as { voucher_id?: string; voucher_no?: string };
+    if (!res?.voucher_id) { setBusy(false); setMsg({ tone: "green", text: `${res?.voucher_no || "Voucher"} generated.` }); return; }
+    const att = await attachList(supabase, res.voucher_id, listSource);
+    setBusy(false);
+    if (att.error) toast({ text: `${res.voucher_no || "The voucher"} is made, but the list is not attached yet: ${att.error} Attach it on the voucher.`, tone: "error" });
+    router.push(`/payment-vouchers/${res.voucher_id}?made=1`);
   }
 
   if (me.ready && !mayPrepare) {
@@ -285,11 +329,19 @@ function Generate() {
           <div className="v4-card-pad">
             <h2 className="v4-h2" style={{ marginBottom: 14 }}>2, Payment details</h2>
             <div className="v4-form-grid">
-              {payees.map(([k, p]) => (
+              {multi ? (
+                <div className="v4-field v4-span-2">
+                  <span className="v4-flabel">Payee (who receives the money)</span>
+                  <span className="v4-locked">MULTIPLE PAYEES (as per the attached list)</span>
+                  <span className="v4-help">The requesting officer stays on the voucher as the requester.</span>
+                </div>
+              ) : payees.map(([k, p]) => (
                 <PayeePicker key={k} requester={p.name} deptName={p.dept} deptId={depts.get(String(p.dept || "").trim().toLowerCase()) || null} staff={staff}
                   label={many ? `Payee for ${p.name}'s request${p.ids.length === 1 ? "" : "s"}` : undefined}
                   value={choice[k]} onChange={(c) => setChoice((all) => ({ ...all, [k]: c }))} />
               ))}
+              <PayeeCountChoice value={count} onChange={(v) => { setCount(v); setMsg(null); }} />
+              {multi ? <MultiListBox files={reqFiles} source={listSource} onSource={setListSource} people={people} onPeople={setPeople} refText="ATT on this voucher" onError={(m) => setMsg({ tone: "red", text: m })} /> : null}
               <div className="v4-field v4-span-2">
                 <span className="v4-flabel">Preparing as <span className="v4-req">*</span></span>
                 <Select ariaLabel="Preparing as" value={section} onChange={setSection} placeholder="Choose the section" options={SECTIONS.map((s) => ({ value: s, label: `Account Officer: ${s}` }))} />
@@ -299,10 +351,10 @@ function Generate() {
                 <span className="v4-flabel">Disbursement mode <span className="v4-req">*</span></span>
                 <div className="v4-segmented" role="tablist" aria-label="Disbursement mode">
                   {(["Transfer", "Cash", "Cheque"] as Mode[]).map((m) => (
-                    <button key={m} type="button" role="tab" aria-selected={effMode === m} disabled={many && m !== "Transfer"} title={many && m !== "Transfer" ? "Only for one payee" : undefined} onClick={() => setMode(m)}>{m}</button>
+                    <button key={m} type="button" role="tab" aria-selected={effMode === m} disabled={(many || multi) && m !== "Transfer"} title={(many || multi) && m !== "Transfer" ? "Only for one payee" : undefined} onClick={() => setMode(m)}>{m}</button>
                   ))}
                 </div>
-                <span className="v4-help">{many ? "More than one payee, so the voucher is paid by bank transfer. Cash and cheque are for one payee only." : "Cash and cheque are for one payee only."}</span>
+                <span className="v4-help">{multi ? "Multiple payees are paid by bank transfer; cash and cheque are for one payee only." : many ? "More than one payee, so the voucher is paid by bank transfer. Cash and cheque are for one payee only." : "Cash and cheque are for one payee only."}</span>
               </div>
               {effMode === "Cash" && payees[0] ? (
                 <div className="v4-field v4-span-2"><span className="v4-flabel">Cash paid to</span><span className="v4-locked">{who(payees[0][0], payees[0][1].name)}</span><span className="v4-help">The payee chosen above collects the cash and signs Received By.</span></div>
@@ -318,7 +370,27 @@ function Generate() {
             </div>
           </div>
 
-          {effMode === "Transfer" ? (
+          {multi ? (
+            <>
+              <div className="v4-card-head" style={{ borderTop: "1px solid var(--line-2)" }}>
+                <h2 className="v4-h3">Transfer schedule, multiple payees{peopleN ? ` (${peopleN})` : ""}</h2>
+                <span className="v4-help">No bank details are typed. The checkers open the attached list and compare its total with the voucher.</span>
+              </div>
+              <div className="v4-table-wrap">
+                <table className="v4-data v4-stack">
+                  <thead><tr><th>Payee</th><th>Account details</th><th className="v4-r">Amount</th><th className="v4-r">Check</th></tr></thead>
+                  <tbody>
+                    <tr>
+                      <td data-label="Payee"><span className="v4-strong">MULTIPLE{peopleN ? ` (${peopleN} people)` : ""}</span></td>
+                      <td data-label="Account details"><span className="mp-multi">MULTIPLE, AS PER ATTACHED</span>{listSource ? <span className="v4-sub">{listSource.kind === "upload" ? listSource.file.name : listSource.file.file_name}</span> : null}</td>
+                      <td className="v4-r v4-num v4-strong">{nairaExact(total)}</td>
+                      <td className="v4-r">{listSource && peopleN >= 2 ? <Chip tone="blue">List attached</Chip> : <Chip tone="red">Incomplete</Chip>}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </>
+          ) : effMode === "Transfer" ? (
             <>
               <div className="v4-card-head" style={{ borderTop: "1px solid var(--line-2)" }}>
                 <h2 className="v4-h3">Transfer schedule, {payees.length} payee{payees.length === 1 ? "" : "s"}</h2>
@@ -364,7 +436,7 @@ function Generate() {
               </div>
             </div>
             <p className="v4-help" style={{ margin: "14px 0 0" }}>Amount in words: <b>{nairaInWords(total)}</b></p>
-            <Notice tone="blue">Your saved signature goes on Prepared By. The voucher is numbered on save, the Auditor is notified, and {payees.length === 1 ? "the payee is" : `each of the ${payees.length} payees is`} told their request is on a voucher.</Notice>
+            <Notice tone="blue">{multi ? "Your saved signature goes on Prepared By. The list is saved with the voucher, and the Auditor, Counter Signer and DG must open it before they sign." : <>Your saved signature goes on Prepared By. The voucher is numbered on save, the Auditor is notified, and {payees.length === 1 ? "the payee is" : `each of the ${payees.length} payees is`} told their request is on a voucher.</>}</Notice>
             {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
             <div className="v4-form-actions">
               <button type="button" className="v4-btn v4-btn-ghost" onClick={() => router.push("/payment-vouchers/centre")}>Cancel</button>

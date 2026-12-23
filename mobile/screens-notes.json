@@ -53,5 +53,13 @@
     "fixed": [
       "The voucher shows the payee Account chose."
     ]
+  },
+  "4.3.6": {
+    "new": [
+      "Vouchers for many people: open the attached list before you sign."
+    ],
+    "better": [
+      "The voucher shows MULTIPLE, AS PER ATTACHED with its reference."
+    ]
   }
 }

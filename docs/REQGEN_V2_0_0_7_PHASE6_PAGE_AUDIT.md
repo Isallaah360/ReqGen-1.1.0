@@ -1,7 +1,7 @@
 # ReqGen v2.0.0.7 - Phase 6 Page-by-Page Visual Audit
 
-Physical pages audited: **130**  
-Visual containment PASS: **130**  
+Physical pages audited: **134**  
+Visual containment PASS: **134**  
 Pages requiring review: **0**
 
 The audit is paired with the Phase 6 global design contract in `app/globals.css`: frame containment, minimum readable typography, standard controls, visible focus states, responsive grids, viewport-safe dialogs, table wrapping/containment, canonical tabs and interactive chart affordances.
@@ -21,14 +21,15 @@ The audit is paired with the Phase 6 global design contract in `app/globals.css`
 | `/admin/positions` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/admin/release-readiness` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/admin/roles` | SCREEN | 1 | 0 | 0 | 0 | 0 | **PASS** |
-| `/admin/routing` | SCREEN | 3 | 0 | 2 | 11 | 0 | **PASS** |
+| `/admin/routing` | SCREEN | 3 | 0 | 2 | 13 | 0 | **PASS** |
 | `/admin/security` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/admin/settings` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/admin/system-accounts` | SCREEN | 0 | 0 | 0 | 4 | 0 | **PASS** |
 | `/admin/system-health` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/admin/users` | SCREEN | 1 | 0 | 0 | 4 | 0 | **PASS** |
-| `/admin/users/[id]` | SCREEN | 1 | 0 | 0 | 13 | 0 | **PASS** |
+| `/admin/users/[id]` | SCREEN | 1 | 0 | 0 | 15 | 0 | **PASS** |
 | `/admin/workflow-test` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
+| `/app` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/approvals` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/approvals/action-centre` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/approvals/inbox` | SCREEN | 1 | 0 | 2 | 0 | 0 | **PASS** |
@@ -41,6 +42,8 @@ The audit is paired with the Phase 6 global design contract in `app/globals.css`
 | `/audit-centre/reconciliation` | SCREEN | 1 | 0 | 0 | 7 | 0 | **PASS** |
 | `/change-password` | SCREEN | 0 | 1 | 0 | 0 | 0 | **PASS** |
 | `/check/[kind]/[id]` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
+| `/console` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
+| `/credits` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/dashboard` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/dashboard/activity` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/developer` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
@@ -79,10 +82,10 @@ The audit is paired with the Phase 6 global design contract in `app/globals.css`
 | `/finance/transactions-centre` | SCREEN | 3 | 0 | 0 | 10 | 0 | **PASS** |
 | `/finance/vouchers` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/forgot-password` | SCREEN | 0 | 1 | 0 | 0 | 0 | **PASS** |
-| `/login` | SCREEN | 0 | 1 | 0 | 0 | 0 | **PASS** |
+| `/login` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/mfa` | SCREEN | 0 | 0 | 0 | 3 | 0 | **PASS** |
 | `/mfa/setup` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
-| `/notifications` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
+| `/notifications` | SCREEN | 0 | 0 | 0 | 3 | 0 | **PASS** |
 | `/output` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/payment-vouchers` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/payment-vouchers/[id]` | SCREEN | 2 | 0 | 0 | 5 | 0 | **PASS** |
@@ -129,6 +132,7 @@ The audit is paired with the Phase 6 global design contract in `app/globals.css`
 | `/requests/[id]` | SCREEN | 0 | 0 | 0 | 0 | 0 | **PASS** |
 | `/requests/[id]/edit` | SCREEN | 0 | 1 | 0 | 2 | 0 | **PASS** |
 | `/requests/[id]/print` | PRINT | 0 | 0 | 0 | 0 | 0 | **PASS** |
+| `/requests/direct` | SCREEN | 0 | 0 | 0 | 3 | 0 | **PASS** |
 | `/requests/mine` | SCREEN | 1 | 0 | 0 | 3 | 0 | **PASS** |
 | `/requests/new` | SCREEN | 0 | 0 | 0 | 5 | 0 | **PASS** |
 | `/requests/printable` | PRINT | 1 | 0 | 0 | 0 | 0 | **PASS** |
