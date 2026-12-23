@@ -307,9 +307,6 @@ function PrintRequestPageContent() {
     return isOfficial || isPersonalFund;
   }, [isOfficial, isPersonalFund]);
 
-  const canOpenPrintPage = useMemo(() => {
-    return canRolePrintRequest(roleSet, req);
-  }, [roleSet, req]);
 
   const requestIsCompletedForPrint = useMemo(() => {
     return isCompletedOrPaid(req?.status, req?.current_stage);
@@ -421,6 +418,12 @@ function PrintRequestPageContent() {
     document.documentElement.classList.add("rg-review");
     queueMicrotask(() => setReviewCopy(true));
   }, []);
+  // 6.4.6: inside the paper viewer ("Full paper"), whoever the access gate let in may READ the paper:
+  // the officer holding it (the DG, or the officer acting for him), anyone who acted on it, its Account
+  // Officer and the requester. Printing a finished request keeps the position rule below.
+  const canOpenPrintPage = useMemo(() => {
+    return reviewCopy || canRolePrintRequest(roleSet, req);
+  }, [roleSet, req, reviewCopy]);
   useEffect(() => {
     if (!reviewCopy || loading || !req || !canOpenPrintPage) return;
     const t = window.setTimeout(() => tellViewerPaperShown("request", req.id), 700);
@@ -527,7 +530,7 @@ function PrintRequestPageContent() {
       const line = await supabase.from("reqgen_request_budget_lines").select("allocation_bd,expenditure,balance_cd").eq("request_id", id).maybeSingle();
       setBudgetLine(line.error || !line.data ? null : (line.data as { allocation_bd: number; expenditure: number; balance_cd: number }));
 
-      if (!canRolePrintRequest(nextRoleSet, reqRow)) {
+      if (!isReviewCopy() && !canRolePrintRequest(nextRoleSet, reqRow)) {
         setMsg("Access denied. You do not have permission to print this request type.");
         setLoading(false);
         setRefreshing(false);

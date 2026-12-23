@@ -80,5 +80,12 @@ check("6.4.5: Developed by Barderian Enterprises carries the logo and opens bard
 check("6.4.5: Registry at a glance on the dashboard, with Remind, never titles or amounts", read("app/dashboard/page.tsx").includes("<RegistryGlance />") && !/title|amount/.test(read("app/components/v4/RegistryGlance.tsx").replace(/aria-label|<title>|rgx-title/g, "").match(/\b(r|v)\.(title|amount)\b/g)?.join("") || ""));
 check("6.4.5: action sounds on the website and in the app, with an off switch", read("lib/sound.ts") === read("mobile/app/src/lib/sound.ts") && read("lib/toast.ts").includes("sound(") && fr.includes("<SoundItem />") && read("mobile/app/src/screens/Me.tsx").includes("<SoundSwitch />"));
 
+// ---- 6.4.6: the officer acting for the DG has every DG right ---------------------------------------------
+const ad = read("database/v6_4_6_acting_dg_full.sql");
+check("6.4.6: database step gives the acting officer the DG's rights only while the DG is away", ad.includes("reqgen_acting_dg_now") && ad.includes("reqgen_role_canon") && ad.includes("reqgen_delete_request") && !/\bdrop\s+(table|column)/i.test(ad));
+check("6.4.6: the full paper opens in the viewer for whoever may open the request", read("app/requests/[id]/print/page.tsx").includes("return reviewCopy || canRolePrintRequest(roleSet, req);"));
+check("6.4.6: the DG, the acting officer and the Super Admin delete with a reason", read("app/components/requests/RequestDetailsWorkspace.tsx").includes('supabase.rpc("reqgen_delete_request"') && !read("app/components/requests/RequestDetailsWorkspace.tsx").includes("successfully successfully"));
+check("6.4.6: changing position shows the real reason", read("app/components/v4/RoleSelect.tsx").includes('title: "Could not change position"'));
+
 console.log(failures ? `\n${failures} check(s) failed.` : "\nAll ReqGen 6.4.1 checks passed.");
 process.exit(failures ? 1 : 0);

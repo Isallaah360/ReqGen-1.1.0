@@ -413,9 +413,13 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
     return req.created_by === me.id && req.current_owner === me.id && /^returned for correction/i.test(String(req.status || ""));
   }, [req, me]);
 
+  // 6.4.6: the DG, or the officer acting for him, may delete a request that is with him (for example a
+  // route test), and the Super Admin any open request, each with a reason. The database decides.
+  const dgOrAdminCanDelete = !!req && !!me && !["PAID", "COMPLETED", "DELETED"].includes(stg) && !/^(paid|deleted)/i.test(String(req.status || ""))
+    && ((req.current_owner === me.id && stg === "DG") || roleKey(activeRoleKey) === "admin");
   const canDeleteRequest = useMemo(() => {
-    return requesterCanEditDeleteEarly;
-  }, [requesterCanEditDeleteEarly]);
+    return requesterCanEditDeleteEarly || dgOrAdminCanDelete;
+  }, [requesterCanEditDeleteEarly, dgOrAdminCanDelete]);
 
   // v3.1.5: the SAME rule as the Approvals list, bell and access gate
   // (lib/approvalQueue.ts) — a request shown as waiting can always be acted on.
@@ -1028,7 +1032,7 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
 
     if (action === "Delete") {
       if (!canDeleteRequest) {
-        setMsg("✕ Only the requester can delete while the request is still at an allowed early stage.");
+        setMsg("✕ Only the requester (early), the DG or the officer acting for him (when it is with him), or the Super Admin can delete this request.");
         return false;
       }
 
@@ -1417,25 +1421,34 @@ export default function RequestDetailsWorkspace({ requestId, embedded = false, o
     const stillValid = validateBeforeSensitiveAction("Delete");
     if (!stillValid) return;
 
-    const ok = await confirmDialog({
-      title: "Delete this request?",
-      message: "Any reserved funds will be restored if applicable. This cannot be undone.",
-      confirmLabel: "Delete request",
-      tone: "danger",
-    });
-    if (!ok) return;
+    // 6.4.6: everyone but the requester (early) writes a reason, e.g. "testing the route".
+    let reason: string | null = null;
+    if (!requesterCanEditDeleteEarly) {
+      reason = await promptDialog({ title: "Delete this request?", label: "Reason (the requester is told)", placeholder: "For example: testing the route", confirmLabel: "Delete request", multiline: true });
+      if (reason === null) return;
+      if (reason.trim().length < 3) { setMsg("✕ Write the reason, for example: testing the route."); return; }
+    } else {
+      const ok = await confirmDialog({
+        title: "Delete this request?",
+        message: "Any reserved funds will be restored if applicable. This cannot be undone.",
+        confirmLabel: "Delete request",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
 
     setSaving(true);
     setMsg(null);
 
     try {
-      const { error } = await supabase.rpc("delete_request_restore", {
-        p_request_id: req.id,
-      });
+      let { error } = await supabase.rpc("reqgen_delete_request", { p_request_id: req.id, p_reason: reason });
+      if (error && /could not find the function|schema cache/i.test(error.message) && requesterCanEditDeleteEarly) {
+        ({ error } = await supabase.rpc("delete_request_restore", { p_request_id: req.id }));
+      }
 
       if (error) throw new Error(error.message);
 
-      setMsg("✓ Deleted successfully successfully.");
+      setMsg("✓ Deleted successfully.");
 
       await reload();
 

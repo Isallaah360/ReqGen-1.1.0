@@ -46,7 +46,13 @@ export default function DgBrief({ requestId, busy, onApprove, onReject, onOpenPa
     void supabase.rpc("reqgen_dg_brief", { p_request_id: requestId }).then(({ data, error }) => {
       if (!alive) return;
       if (error) setErr(/could not find the function|schema cache/i.test(error.message) ? "" : error.message);
-      else { setB(data as Brief); onReady?.(); }
+      else {
+        // 6.4.6: never fall over on a short answer (no trail, no history, no subhead).
+        const d = (data || {}) as Partial<Brief>;
+        if (!d.id && !d.request_no) { setErr(""); return; }
+        setB({ ...(d as Brief), trail: Array.isArray(d.trail) ? d.trail : [], history: Array.isArray(d.history) ? d.history : [] });
+        onReady?.();
+      }
     });
     return () => { alive = false; };
   }, [requestId]); // eslint-disable-line react-hooks/exhaustive-deps

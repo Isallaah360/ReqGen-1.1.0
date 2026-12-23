@@ -1,5 +1,15 @@
 # ReqGen changelog
 
+## 6.4.6 (23 Dec 2026), website only (the app screens stay 4.3.5)
+
+Database step: `database/v6_4_6_acting_dg_full.sql` (replaces functions; nothing dropped; it can be run again). The officer acting for the DG (owner, 23 Dec): while the DG is marked away, he has every right the DG has; when the DG is marked back, they all return to the DG.
+- Approving every kind of request at the DG step, Direct requests included, signed "<name> (for the DG)".
+- Signing and authorising payment vouchers for the DG.
+- Opening the full paper and the attachments of a request that is with him (the paper used to open and close with "not permitted").
+- Changing position: a position saved as "gensec" is now matched to General Secretary, and a refusal now says why and lists the person's positions.
+- Deleting a request: the DG, or the officer acting for him, can delete a request that is with him (for example a route test), and the Super Admin any open request, each with a written reason that goes into the history and to the requester. Not for paid or closed requests, or those on a voucher. The requester can still delete early, as before.
+- The DG's summary never falls over when a request has no trail or history yet.
+
 ## 6.4.5 (22 Dec 2026), with the app screens 4.3.5 (quick update, no new APK)
 
 No database step. Touches after 6.4.4 went live (owner, 22 Dec):

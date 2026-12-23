@@ -104,7 +104,7 @@ export default function RoleSelect({ systemAccount }: { systemAccount?: string |
       window.dispatchEvent(new CustomEvent("reqgen-active-role-changed", { detail: { roleKey: result.active_role_key, roleName: result.active_role_name } }));
       router.refresh();
     } catch (error) {
-      await alertDialog({ title: "Could not change position", message: error instanceof Error ? error.message : "Please try again." });
+      await alertDialog({ title: "Could not change position", message: (error as { message?: string } | null)?.message || "Please try again." });
     } finally {
       setSaving(false);
     }
